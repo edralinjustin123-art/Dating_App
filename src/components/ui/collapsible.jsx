@@ -1,5 +1,7 @@
 import { useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
+import { DateMatePressable as Pressable } from './DateMatePressable';
+import { DateMateText as Text } from './DateMateText';
 import { Ionicons } from '@expo/vector-icons';
 
 export function Collapsible({ children, title }) {

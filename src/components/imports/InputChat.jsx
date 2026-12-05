@@ -1,24 +1,21 @@
 
-import {
-  StyleSheet,
-  Text,
-  TextInput,
-  TouchableOpacity,
-  View,
-} from 'react-native';
+import { StyleSheet, TouchableOpacity, View } from 'react-native';
+import { DateMateText as Text, DateMateTextInput as TextInput } from '../ui/DateMateText';
 
 export function InputChat({
   value,
   onChangeText,
   onSend,
 }) {
+  const text = value ?? '';
+
   return (
     <View style={styles.container}>
       <TextInput
         style={styles.input}
         placeholder="Message..."
         placeholderTextColor="#999999"
-        value={value}
+        value={text}
         onChangeText={onChangeText}
         multiline
         maxLength={1000}
@@ -27,11 +24,11 @@ export function InputChat({
       <TouchableOpacity
         style={[
           styles.sendButton,
-          !value.trim() && styles.disabledButton,
+          !text.trim() && styles.disabledButton,
         ]}
         onPress={onSend}
-        disabled={!value.trim()}
-        activeOpacity={0.8}
+        disabled={!text.trim()}
+        activeOpacity={0.85}
       >
         <Text style={styles.sendIcon}>➤</Text>
       </TouchableOpacity>

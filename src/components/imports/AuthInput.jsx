@@ -1,5 +1,6 @@
 
-import { StyleSheet, Text, TextInput, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
+import { DateMateText as Text, DateMateTextInput as TextInput } from '../ui/DateMateText';
 import { Colors, Radius, Spacing } from '../../constants/theme';
 
 export function AuthInput({
@@ -21,7 +22,7 @@ export function AuthInput({
           style={styles.input}
           placeholder={placeholder}
           placeholderTextColor={Colors.textSecondary}
-          value={value}
+          value={value ?? ''}
           onChangeText={onChangeText}
           secureTextEntry={secureTextEntry}
           keyboardType={keyboardType}

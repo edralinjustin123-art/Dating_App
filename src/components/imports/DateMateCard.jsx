@@ -1,13 +1,9 @@
 
 import { router } from 'expo-router';
 import { useState } from 'react';
-import {
-  Image,
-  Pressable,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
+import { Image, StyleSheet, View } from 'react-native';
+import { DateMatePressable as Pressable } from '../ui/DateMatePressable';
+import { DateMateText as Text } from '../ui/DateMateText';
 
 export default function DateMateCard({
   profileId,

@@ -35,7 +35,6 @@ yarn-error.*
 **/.env.*
 !**/.env.example
 .env*.local
-backend/.local-db/
 
 # typescript
 *.tsbuildinfo
@@ -59,4 +58,3 @@ CLAUDE.md
 .env
 .env.local
 .env.*.local
-backend/.env

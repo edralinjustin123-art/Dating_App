@@ -1,5 +1,6 @@
 
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ScrollView, StyleSheet, View } from 'react-native';
+import { DateMateText as Text } from '../ui/DateMateText';
 import { Colors, Radius, Spacing } from '../../constants/theme';
 
 export function ChatMessages({ messages }) {

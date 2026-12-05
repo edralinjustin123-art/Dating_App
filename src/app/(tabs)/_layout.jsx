@@ -1,92 +1,88 @@
-
+import { useCallback, useEffect, useState } from 'react';
+import { StyleSheet, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Tabs } from 'expo-router';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { isSupabaseConfigured, requireSupabase } from '../../lib/supabase';
+import { DateMateText as Text } from '../../components/ui/DateMateText';
 
 export default function TabsLayout() {
-  return (
-    <Tabs
-      screenOptions={{
-        headerShown: false,
+  const insets = useSafeAreaInsets();
+  const [unreadCount, setUnreadCount] = useState(0);
+  const refreshUnread = useCallback(async () => {
+    if (!isSupabaseConfigured) return;
+    const client = requireSupabase();
+    const { data: authData, error: authError } = await client.auth.getUser();
+    if (authError) return;
+    if (!authData.user) return setUnreadCount(0);
+    const { count, error } = await client.from('messages').select('id', { count: 'exact', head: true })
+      .neq('sender_id', authData.user.id).is('read_at', null);
+    if (!error) setUnreadCount(count || 0);
+  }, []);
 
-        // Navigation bar design
-        tabBarActiveTintColor: '#EF7180',
-        tabBarInactiveTintColor: '#A7A1A8',
+  useEffect(() => {
+    Promise.resolve()
+      .then(refreshUnread)
+      .catch((error) => console.warn('Unread message count unavailable:', error.message));
+    if (!isSupabaseConfigured) return undefined;
+    const channel = requireSupabase().channel('unread-messages')
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'messages' }, () => {
+        refreshUnread().catch((error) => console.warn('Unread message count unavailable:', error.message));
+      })
+      .subscribe();
+    return () => { requireSupabase().removeChannel(channel); };
+  }, [refreshUnread]);
 
-        tabBarStyle: {
-          backgroundColor: '#FFFFFF',
-          borderTopColor: '#F4ECEE',
-          borderTopWidth: 1,
-          height: 68,
-          paddingTop: 8,
-          paddingBottom: 8,
-          elevation: 10,
-          shadowOpacity: 0.06,
-          shadowRadius: 12,
-        },
-
-        // Text below each icon
-        tabBarLabelStyle: {
-          fontSize: 10,
-          fontWeight: '700',
-        },
-      }}
-    >
-      <Tabs.Screen
-        name="home"
-        options={{
-          title: 'Discover',
-          tabBarIcon: ({ color, size, focused }) => (
-            <Ionicons
-              name={focused ? 'home' : 'home-outline'}
-              size={size}
-              color={color}
-            />
-          ),
-        }}
-      />
-
-      <Tabs.Screen
-        name="mate"
-        options={{
-          title: 'Mates',
-          tabBarIcon: ({ color, size, focused }) => (
-            <Ionicons
-              name={focused ? 'heart' : 'heart-outline'}
-              size={size}
-              color={color}
-            />
-          ),
-        }}
-      />
-
-      <Tabs.Screen
-        name="msg_req"
-        options={{
-          href: null,
-          title: 'Requests',
-          tabBarIcon: ({ color, size, focused }) => (
-            <Ionicons
-              name={focused ? 'chatbubbles' : 'chatbubbles-outline'}
-              size={size}
-              color={color}
-            />
-          ),
-        }}
-      />
-
-      <Tabs.Screen
-        name="profile"
-        options={{
-          title: 'Profile',
-          tabBarIcon: ({ color, size, focused }) => (
-            <Ionicons
-              name={focused ? 'person' : 'person-outline'}
-              size={size}
-              color={color}
-            />
-          ),
-        }}
-      />
-    </Tabs>
-  );
+  return <Tabs initialRouteName="discover" screenOptions={{
+    headerShown: false,
+    tabBarActiveTintColor: '#FF2465',
+    tabBarInactiveTintColor: '#7A6269',
+    tabBarStyle: {
+      height: 58 + Math.max(insets.bottom, 10),
+      paddingTop: 8,
+      paddingBottom: Math.max(insets.bottom, 10),
+      backgroundColor: '#FFFFFF',
+      borderTopColor: 'rgba(31, 18, 22, 0.08)',
+      borderTopWidth: StyleSheet.hairlineWidth,
+      elevation: 3,
+      shadowColor: '#1F1216',
+      shadowOpacity: 0.08,
+      shadowRadius: 16,
+      shadowOffset: { width: 0, height: -6 },
+    },
+    tabBarBadgeStyle: { fontFamily: 'PlusJakartaSans_700Bold' },
+  }}>
+    <Tabs.Screen name="discover" options={{ title: 'Discover', tabBarLabel: tabLabel('Discover'), tabBarIcon: ({ color, size, focused }) =>
+      <TabIcon name={focused ? 'navigate' : 'navigate-outline'} color={color} size={size} focused={focused} /> }} />
+    <Tabs.Screen name="likes" options={{ title: 'Likes', tabBarLabel: tabLabel('Likes'), tabBarIcon: ({ color, size, focused }) =>
+      <TabIcon name={focused ? 'heart' : 'heart-outline'} color={color} size={size} focused={focused} /> }} />
+    <Tabs.Screen name="messages" options={{
+      title: 'Messages',
+      tabBarLabel: tabLabel('Messages'),
+      tabBarBadge: unreadCount ? unreadCount : undefined,
+      tabBarIcon: ({ color, size, focused }) =>
+        <TabIcon name={focused ? 'chatbubble' : 'chatbubble-outline'} color={color} size={size} focused={focused} />,
+    }} />
+    <Tabs.Screen name="profile" options={{ title: 'Profile', tabBarLabel: tabLabel('Profile'), tabBarIcon: ({ color, size, focused }) =>
+      <TabIcon name={focused ? 'person' : 'person-outline'} color={color} size={size} focused={focused} /> }} />
+    <Tabs.Screen name="msg_req" options={{ href: null }} />
+  </Tabs>;
 }
+
+function TabIcon({ name, color, size, focused }) {
+  return <View style={[styles.tabIcon, focused && styles.tabIconActive]}>
+    <Ionicons name={name} size={size + 3} color={color} />
+  </View>;
+}
+
+function tabLabel(label) {
+  return function TabLabelRenderer({ color }) {
+    return <Text numberOfLines={1} style={[styles.tabLabel, { color }]}>{label}</Text>;
+  };
+}
+
+const styles = StyleSheet.create({
+  tabIcon: { width: 56, height: 34, alignItems: 'center', justifyContent: 'center', borderRadius: 999 },
+  tabIconActive: { backgroundColor: '#FBE3EA' },
+  tabLabel: { fontSize: 10.5, lineHeight: 13, fontWeight: '700', fontFamily: 'PlusJakartaSans_700Bold' },
+});

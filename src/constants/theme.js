@@ -3,18 +3,20 @@
  * There are many other ways to style your app. For example, [Nativewind](https://www.nativewind.dev/), [Tamagui](https://tamagui.dev/), [unistyles](https://reactnativeunistyles.vercel.app), etc.
  */
 
+import { StyleSheet } from 'react-native';
+
 export const Colors = {
-  primary: '#FF6B6B', // Coral Pink
-  secondary: '#FF8E8E', // Soft Pink
-  background: '#FFFFFF',
-  surface: '#FFF5F5', // Very soft pink for cards/backgrounds
-  text: '#2D3436',
-  textSecondary: '#636E72',
-  border: '#F1F2F6',
+  primary: '#FF2465',
+  secondary: '#D8154F',
+  background: '#FAF6F6',
+  surface: '#FFFFFF',
+  text: '#1F1216',
+  textSecondary: '#7A6269',
+  border: '#F2E7E9',
   white: '#FFFFFF',
-  gray: '#DFE6E9',
-  error: '#FF7675',
-  success: '#55EFC4',
+  gray: '#E7E1E5',
+  error: '#C8445E',
+  success: '#35B887',
 };
 
 export const Spacing = {
@@ -32,5 +34,17 @@ export const Radius = {
   lg: 20,
   xl: 30,
   pill: 999,
+};
+
+export const CardSurface = {
+  borderRadius: 24,
+  borderWidth: StyleSheet.hairlineWidth,
+  borderColor: 'rgba(31, 18, 22, 0.08)',
+  backgroundColor: Colors.surface,
+  shadowColor: '#1F1216',
+  shadowOffset: { width: 0, height: 8 },
+  shadowOpacity: 0.08,
+  shadowRadius: 16,
+  elevation: 3,
 };
 

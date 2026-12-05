@@ -1,29 +1,177 @@
-import { useState } from 'react';
-import { Alert, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { CardSurface } from '../../constants/theme';
+import { useEffect, useState } from 'react';
+import { Animated, KeyboardAvoidingView, Modal, Platform, ScrollView, StyleSheet, View } from 'react-native';
+import { DateMatePressable as Pressable } from '../../components/ui/DateMatePressable';
+import { DateMateText as Text, DateMateTextInput as TextInput } from '../../components/ui/DateMateText';
 import { router } from 'expo-router';
-import { Ionicons, FontAwesome } from '@expo/vector-icons';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { Ionicons } from '@expo/vector-icons';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Linking from 'expo-linking';
-import * as WebBrowser from 'expo-web-browser';
-import { api, saveSession } from '../../lib/api';
+import { api } from '../../lib/api';
+import { isSupabaseConfigured } from '../../lib/supabase';
+import PrimaryButton from '../../components/ui/PrimaryButton';
+import { DateMateMark, DateMateWordmark } from '../../components/ui/DateMateBrand';
+import { signIn } from '../../services/auth';
 
 export default function LoginScreen() {
-  const [email, setEmail] = useState(''); const [password, setPassword] = useState('');
-  const [remember, setRemember] = useState(true); const [loading, setLoading] = useState(false);
-  const run = async (action) => { try { setLoading(true); return await action(); } catch (error) { Alert.alert('DateMate', error.message); return null; } finally { setLoading(false); } };
-  const login = async () => { if (!email.includes('@') || !password) return Alert.alert('Check your details', 'Enter a valid email and password.'); const result = await run(() => api.login({ email: email.trim(), password, remember })); if (result && !result.accessToken) return Alert.alert('Sign-in failed', 'The server did not provide an account session.'); if (result) { await saveSession(result.accessToken,result.refreshToken,remember); router.replace(result.profileComplete ? '/(tabs)/home' : '/onboarding'); } };
-  const forgot = async () => { if (!email.includes('@')) return Alert.alert('Enter your email', 'Add your email address first so we can send a reset link.'); const result = await run(() => api.forgotPassword(email.trim())); if (result) Alert.alert('Check your inbox', result.message || 'If that account exists, a reset link has been sent.'); };
-  const social = async (provider) => { try { setLoading(true); const redirectUri = Linking.createURL('auth/callback'); const auth = await api.oauth(provider, redirectUri); let result = auth; if (auth.authorizationUrl) { const session = await WebBrowser.openAuthSessionAsync(auth.authorizationUrl, redirectUri); if (session.type !== 'success') return; const { queryParams } = Linking.parse(session.url); if (!queryParams?.code || !queryParams?.state) throw new Error('The sign-in provider did not return a valid authorization response.'); result = await api.exchangeOAuth(provider, String(queryParams.code), redirectUri, String(queryParams.state)); } if (!result.accessToken) throw new Error('The sign-in provider did not return an account token.'); await saveSession(result.accessToken,result.refreshToken,true); router.replace(result.profileComplete ? '/(tabs)/home' : '/onboarding'); } catch (error) { Alert.alert(`${provider === 'google' ? 'Google' : 'Apple'} sign-in unavailable`, error.message); } finally { setLoading(false); } };
-  return <SafeAreaView style={s.safe}><KeyboardAvoidingView style={s.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}><ScrollView contentContainerStyle={s.content} keyboardShouldPersistTaps="handled">
-    <View style={s.brand}><View style={s.mark}><Ionicons name="heart" size={34} color="#F16D7A" /></View><Text style={s.logo}>Date<Text style={{ color: '#F16D7A' }}>Mate</Text></Text><Text style={s.tag}>A little closer to your person.</Text></View>
-    <Text style={s.title}>Welcome back</Text><Text style={s.sub}>Sign in to keep the good conversations going.</Text>
-    <Text style={s.label}>Email address</Text><TextInput style={s.input} placeholder="you@example.com" keyboardType="email-address" autoCapitalize="none" value={email} onChangeText={setEmail} />
-    <Text style={s.label}>Password</Text><TextInput style={s.input} placeholder="Your password" secureTextEntry value={password} onChangeText={setPassword} />
-    <View style={s.options}><TouchableOpacity style={s.remember} onPress={() => setRemember(!remember)}><Ionicons name={remember ? 'checkbox' : 'square-outline'} size={20} color="#F16D7A" /><Text style={s.muted}>Remember me</Text></TouchableOpacity><TouchableOpacity onPress={forgot}><Text style={s.link}>Forgot password?</Text></TouchableOpacity></View>
-    <TouchableOpacity style={s.primary} disabled={loading} onPress={login}><Text style={s.primaryText}>{loading ? 'Please wait…' : 'Log in'}</Text></TouchableOpacity>
-    <View style={s.or}><View style={s.rule} /><Text style={s.muted}>or continue with</Text><View style={s.rule} /></View>
-    <View style={s.socials}><TouchableOpacity style={s.social} onPress={() => social('google')}><FontAwesome name="google" size={20} color="#DB4437" /><Text style={s.socialText}>Google</Text></TouchableOpacity><TouchableOpacity style={s.social} onPress={() => social('apple')}><FontAwesome name="apple" size={21} color="#222" /><Text style={s.socialText}>Apple</Text></TouchableOpacity></View>
-    <View style={s.footer}><Text style={s.muted}>New to DateMate? </Text><TouchableOpacity onPress={() => router.push('/(auth)/signup')}><Text style={s.link}>Create an account</Text></TouchableOpacity></View>
-  </ScrollView></KeyboardAvoidingView></SafeAreaView>;
+  const insets = useSafeAreaInsets();
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [forgotOpen, setForgotOpen] = useState(false);
+  const [forgotEmail, setForgotEmail] = useState('');
+  const [forgotBusy, setForgotBusy] = useState(false);
+  const [forgotSent, setForgotSent] = useState(false);
+  const [forgotError, setForgotError] = useState('');
+  const [logoOpacity] = useState(() => new Animated.Value(0));
+  const [logoTranslate] = useState(() => new Animated.Value(10));
+  const [logoScale] = useState(() => new Animated.Value(0.82));
+  const [wordmarkOpacity] = useState(() => new Animated.Value(0));
+
+  useEffect(() => {
+    Animated.stagger(130, [
+      Animated.parallel([
+        Animated.timing(logoOpacity, { toValue: 1, duration: 420, useNativeDriver: true }),
+        Animated.spring(logoScale, { toValue: 1, damping: 10, stiffness: 150, useNativeDriver: true }),
+        Animated.timing(logoTranslate, { toValue: 0, duration: 420, useNativeDriver: true }),
+      ]),
+      Animated.timing(wordmarkOpacity, { toValue: 1, duration: 360, useNativeDriver: true }),
+    ]).start();
+  }, [logoOpacity, logoScale, logoTranslate, wordmarkOpacity]);
+
+  useEffect(() => {
+    if (!busy) return undefined;
+    const heartbeat = Animated.loop(Animated.sequence([
+      Animated.timing(logoScale, { toValue: 1.08, duration: 240, useNativeDriver: true }),
+      Animated.timing(logoScale, { toValue: 1, duration: 240, useNativeDriver: true }),
+    ]));
+    heartbeat.start();
+    return () => heartbeat.stop();
+  }, [busy, logoScale]);
+
+  const login = async () => {
+    if (!email.includes('@') || !password) {
+      setError('Enter your email address and password.');
+      return;
+    }
+    setBusy(true);
+    setError('');
+    try {
+      const result = await signIn(email.trim(), password);
+      if (!result.session) throw new Error('No active session was returned. Confirm your email, then sign in.');
+    } catch (requestError) {
+      setError(requestError.message || 'We could not sign you in.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const forgotPassword = async () => {
+    setForgotEmail(email);
+    setForgotError('');
+    setForgotSent(false);
+    setForgotOpen(true);
+  };
+
+  const sendResetLink = async () => {
+    if (!forgotEmail.includes('@')) {
+      setForgotError('Enter a valid email address.');
+      return;
+    }
+    setForgotBusy(true);
+    setForgotError('');
+    try {
+      await api.forgotPassword(forgotEmail.trim(), Linking.createURL('reset-password'));
+      setForgotSent(true);
+    } catch (requestError) {
+      setForgotError(requestError.message || 'We could not send a reset email.');
+    } finally {
+      setForgotBusy(false);
+    }
+  };
+
+  return <SafeAreaView style={styles.safe}>
+    <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+        <View style={styles.brand}>
+          <Animated.View style={[styles.logoBadge, { opacity: logoOpacity, transform: [{ translateY: logoTranslate }, { scale: logoScale }] }]}>
+            <DateMateMark size={54} />
+          </Animated.View>
+          <Animated.View style={{ opacity: wordmarkOpacity }}><DateMateWordmark size={23} /></Animated.View>
+          <Animated.Text allowFontScaling={false} style={[styles.tagline, { opacity: wordmarkOpacity, includeFontPadding: false }]}>Find. Match. Connect.</Animated.Text>
+        </View>
+        <Text style={styles.title}>Welcome back</Text>
+        <Text style={styles.subtitle}>Sign in to keep the good conversations going.</Text>
+        {!isSupabaseConfigured && <View style={styles.setupNotice}><Ionicons name="information-circle-outline" size={18} color="#B54765" /><Text style={styles.setupText}>Connect your Supabase project in .env to enable sign-in.</Text></View>}
+        <Text style={styles.label}>Email address</Text>
+        <TextInput style={styles.input} placeholder="you@example.com" placeholderTextColor="#A8A1A9" keyboardType="email-address" autoCapitalize="none" autoComplete="email" textContentType="emailAddress" value={email} onChangeText={setEmail} />
+        <Text style={styles.label}>Password</Text>
+        <View style={styles.passwordWrap}><TextInput style={styles.passwordInput} placeholder="Your password" placeholderTextColor="#A8A1A9" secureTextEntry={!showPassword} autoComplete="password" textContentType="password" value={password} onChangeText={setPassword} /><Pressable onPress={() => setShowPassword((value) => !value)} accessibilityLabel={showPassword ? 'Hide password' : 'Show password'}><Ionicons name={showPassword ? 'eye-off-outline' : 'eye-outline'} size={16} color="#8A8490" /></Pressable></View>
+        {error ? <Text style={styles.error}>{error}</Text> : null}
+        <View style={styles.options}><View /><Pressable disabled={busy} onPress={forgotPassword}><Text style={styles.link}>Forgot password?</Text></Pressable></View>
+        <PrimaryButton title="Log in" loading={busy} onPress={login} style={styles.primary} textStyle={styles.primaryText} />
+        <View style={styles.footer}><Text style={styles.muted}>New to DateMate? </Text><Pressable onPress={() => router.push('/(auth)/signup')}><Text style={styles.link}>Create an account</Text></Pressable></View>
+      </ScrollView>
+    </KeyboardAvoidingView>
+    <Modal visible={forgotOpen} transparent animationType="slide" onRequestClose={() => setForgotOpen(false)}>
+      <View style={styles.modalBackdrop}>
+        <Pressable style={StyleSheet.absoluteFillObject} onPress={() => setForgotOpen(false)} accessibilityLabel="Close password reset" />
+        <View style={[styles.sheet, { paddingBottom: Math.max(28, insets.bottom + 16) }]}>
+          <View style={styles.sheetHandle} />
+          {forgotSent
+            ? <>
+              <Text style={styles.sheetTitle}>Check your inbox</Text>
+              <Text style={styles.sheetSubtitle}>If an account exists for {forgotEmail.trim()}, a password reset link has been sent.</Text>
+              <PrimaryButton title="Done" onPress={() => setForgotOpen(false)} style={styles.sheetButton} />
+            </>
+            : <>
+              <Text style={styles.sheetTitle}>Reset password</Text>
+              <Text style={styles.sheetSubtitle}>Enter your email address and we’ll send a secure reset link.</Text>
+              <Text style={styles.label}>Email address</Text>
+              <TextInput value={forgotEmail} onChangeText={setForgotEmail} placeholder="you@example.com" placeholderTextColor="#A8A1A9" keyboardType="email-address" autoCapitalize="none" style={styles.input} />
+              {forgotError ? <Text style={styles.error}>{forgotError}</Text> : null}
+              <View style={styles.sheetActions}>
+                <Pressable onPress={() => setForgotOpen(false)} style={styles.cancelButton}><Text style={styles.cancelText}>Cancel</Text></Pressable>
+                <PrimaryButton title="Send reset link" loading={forgotBusy} onPress={sendResetLink} style={styles.sheetButton} />
+              </View>
+            </>}
+        </View>
+      </View>
+    </Modal>
+  </SafeAreaView>;
 }
-const s = StyleSheet.create({ safe:{flex:1,backgroundColor:'#FFF'},flex:{flex:1},content:{flexGrow:1,paddingHorizontal:26,paddingTop:28,paddingBottom:32,justifyContent:'center'},brand:{alignItems:'center',marginBottom:38},mark:{height:66,width:66,borderRadius:24,backgroundColor:'#FFF1F2',alignItems:'center',justifyContent:'center',marginBottom:12},logo:{fontSize:29,fontWeight:'800',color:'#24232A'},tag:{color:'#88858B',marginTop:5,fontSize:14},title:{fontSize:29,fontWeight:'800',color:'#24232A'},sub:{fontSize:15,color:'#88858B',marginTop:7,marginBottom:27,lineHeight:22},label:{fontSize:13,fontWeight:'700',color:'#48454C',marginBottom:8,marginLeft:3},input:{height:54,borderRadius:16,backgroundColor:'#FFF7F7',paddingHorizontal:16,fontSize:15,marginBottom:17,color:'#24232A',borderWidth:1,borderColor:'#F5E9EA'},options:{flexDirection:'row',justifyContent:'space-between',alignItems:'center',marginBottom:20},remember:{flexDirection:'row',alignItems:'center',gap:7},muted:{fontSize:13,color:'#858188'},link:{fontWeight:'700',fontSize:13,color:'#E96172'},primary:{height:56,borderRadius:18,backgroundColor:'#F16D7A',alignItems:'center',justifyContent:'center',shadowColor:'#E96172',shadowOpacity:.18,shadowRadius:12,elevation:3},primaryText:{fontSize:16,color:'#FFF',fontWeight:'800'},or:{flexDirection:'row',alignItems:'center',gap:12,marginVertical:23},rule:{height:1,flex:1,backgroundColor:'#EEE8E9'},socials:{flexDirection:'row',gap:12},social:{flex:1,height:52,borderRadius:15,borderWidth:1,borderColor:'#EEE8E9',flexDirection:'row',alignItems:'center',justifyContent:'center',gap:9},socialText:{fontWeight:'700',color:'#39363D'},footer:{flexDirection:'row',justifyContent:'center',marginTop:28}});
+
+const styles = StyleSheet.create({
+  safe: { flex: 1, backgroundColor: '#FAF6F6' },
+  flex: { flex: 1 },
+  content: { flexGrow: 1, paddingHorizontal: 21, paddingTop: 12, paddingBottom: 22, justifyContent: 'flex-start' },
+  brand: { alignItems: 'center', marginBottom: 17, gap: 5 },
+  logoBadge: { ...CardSurface, width: 72, height: 72, borderRadius: 23, alignItems: 'center', justifyContent: 'center', marginBottom: 2 },
+  tagline: { color: '#7A6269', fontSize: 12, marginTop: 1, fontFamily: 'PlusJakartaSans_500Medium' },
+  title: { color: '#161B26', fontSize: 29, lineHeight: 36, fontWeight: '700', fontFamily: 'PlayfairDisplay_700Bold' },
+  subtitle: { color: '#7A6269', fontSize: 14, lineHeight: 20, marginTop: 3, marginBottom: 18 },
+  setupNotice: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 13, borderRadius: 14, backgroundColor: '#FFE3EC', marginBottom: 15 },
+  setupText: { color: '#B31242', fontSize: 13, flex: 1 },
+  label: { color: '#1F1216', fontSize: 13, fontWeight: '700', marginBottom: 6, marginLeft: 1 },
+  input: { height: 50, borderRadius: 20, borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(31, 18, 22, 0.08)', backgroundColor: '#FFF', paddingHorizontal: 14, fontSize: 15, marginBottom: 14, color: '#1F1216' },
+  passwordWrap: { height: 50, borderRadius: 20, borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(31, 18, 22, 0.08)', backgroundColor: '#FFF', paddingHorizontal: 14, flexDirection: 'row', alignItems: 'center', marginBottom: 9 },
+  passwordInput: { flex: 1, color: '#1F1216', fontSize: 15 },
+  error: { color: '#B31242', fontSize: 13, lineHeight: 19, marginTop: 1, marginBottom: 6 },
+  options: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 },
+  link: { color: '#FF2465', fontSize: 13, fontWeight: '800' },
+  primary: { marginTop: 0, borderRadius: 999 },
+  primaryText: { fontSize: 15, fontWeight: '800' },
+  footer: { flexDirection: 'row', justifyContent: 'center', marginTop: 18 },
+  muted: { color: '#7A6269', fontSize: 13 },
+  modalBackdrop: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(22,27,38,0.48)' },
+  sheet: { paddingHorizontal: 24, paddingTop: 13, paddingBottom: 28, borderTopLeftRadius: 30, borderTopRightRadius: 30, backgroundColor: '#FFFFFF' },
+  sheetHandle: { width: 38, height: 4, borderRadius: 99, backgroundColor: '#E8DDE1', alignSelf: 'center', marginBottom: 18 },
+  sheetTitle: { color: '#161B26', fontFamily: 'PlayfairDisplay_700Bold', fontSize: 24, fontWeight: '700' },
+  sheetSubtitle: { color: '#7A6269', fontSize: 13, lineHeight: 19, marginTop: 5, marginBottom: 18 },
+  sheetActions: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 10 },
+  cancelButton: { height: 48, paddingHorizontal: 18, borderRadius: 999, alignItems: 'center', justifyContent: 'center', backgroundColor: '#FAF6F6' },
+  cancelText: { color: '#7A6269', fontSize: 13, fontWeight: '700' },
+  sheetButton: { flex: 1, marginTop: 0 },
+});

@@ -1,5 +1,6 @@
 
-import { StyleSheet, Text, TouchableOpacity } from 'react-native';
+import { StyleSheet, TouchableOpacity } from 'react-native';
+import { DateMateText as Text } from '../ui/DateMateText';
 import { Colors, Radius } from '../../constants/theme';
 
 export function AuthButton({
@@ -21,7 +22,7 @@ export function AuthButton({
       ]}
       onPress={onPress}
       disabled={disabled}
-      activeOpacity={0.8}
+      activeOpacity={0.85}
     >
       <Text
         style={[
@@ -44,11 +45,11 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     paddingHorizontal: 24,
     marginVertical: 8,
-    shadowColor: Colors.primary,
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.1,
-    shadowRadius: 8,
-    elevation: 2,
+    shadowColor: '#1F1216',
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.08,
+    shadowRadius: 16,
+    elevation: 3,
   },
 
   primaryButton: {

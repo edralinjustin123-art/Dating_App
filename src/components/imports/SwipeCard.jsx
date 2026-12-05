@@ -1,5 +1,6 @@
 import React from 'react';
-import { StyleSheet, Text, View, Image, Dimensions } from 'react-native';
+import { StyleSheet, View, Image, Dimensions } from 'react-native';
+import { DateMateText as Text } from '../ui/DateMateText';
 import Animated, {
   useSharedValue,
   useAnimatedStyle,
@@ -11,7 +12,7 @@ import Animated, {
 } from 'react-native-reanimated';
 import { PanGestureHandler } from 'react-native-gesture-handler';
 import { Ionicons } from '@expo/vector-icons';
-import { Colors, Radius, Spacing } from '../../constants/theme';
+import { CardSurface, Colors, Radius, Spacing } from '../../constants/theme';
 
 const { width } = Dimensions.get('window');
 const SWIPE_THRESHOLD = width * 0.25;
@@ -118,16 +119,11 @@ export default function SwipeCard({ profile, onSwipeLeft, onSwipeRight, isFirst 
 
 const styles = StyleSheet.create({
   card: {
+    ...CardSurface,
     width: width - 40,
     height: '100%',
-    backgroundColor: Colors.white,
-    borderRadius: Radius.lg,
+    borderRadius: 24,
     position: 'absolute',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 10 },
-    shadowOpacity: 0.1,
-    shadowRadius: 15,
-    elevation: 5,
     overflow: 'hidden',
   },
   secondaryCard: {
