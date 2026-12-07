@@ -67,17 +67,16 @@ function RouteGate() {
     if (session && profile?.account_status === 'suspended') return;
     const isAuthRoute = pathname.endsWith('/login') || pathname.endsWith('/signup');
     const isOnboardingRoute = pathname === '/onboarding';
-    const isResetRoute = pathname.endsWith('/reset-password');
     const isOAuthCallbackRoute = pathname.endsWith('/auth/callback');
     const isLegalRoute = pathname.startsWith('/legal/');
 
-    if (!session && !isAuthRoute && !isResetRoute && !isOAuthCallbackRoute && !isLegalRoute) {
+    if (!session && !isAuthRoute && !isOAuthCallbackRoute && !isLegalRoute) {
       router.replace('/(auth)/login');
     } else if (session && isAuthRoute) {
       router.replace(isProfileComplete(profile) ? '/(tabs)/discover' : '/onboarding');
     } else if (session && pathname === '/') {
       router.replace(isProfileComplete(profile) ? '/(tabs)/discover' : '/onboarding');
-    } else if (session && !isProfileComplete(profile) && !isOnboardingRoute && !isResetRoute && !isLegalRoute) {
+    } else if (session && !isProfileComplete(profile) && !isOnboardingRoute && !isLegalRoute) {
       router.replace('/onboarding');
     } else if (session && isOnboardingRoute && isProfileComplete(profile)) {
       router.replace('/(tabs)/discover');

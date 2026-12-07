@@ -2,7 +2,7 @@ import { getMyProfile, getProfile, saveMyProfile, deleteProfilePhoto, blockProfi
 import { getDiscoverProfiles } from '../services/discovery';
 import { getIncomingLikes, getIncomingLikesCount, getMatches, recordDecision, resetDiscoveryStack, undoLastDecision } from '../services/matching';
 import { getConversations, getMessages, markConversationRead, sendMessage } from '../services/messaging';
-import { signIn, signOut, signUp, requestPasswordReset } from '../services/auth';
+import { signIn, signOut, signUp } from '../services/auth';
 import { isSupabaseConfigured, requireSupabase } from './supabase';
 import { isProfileComplete } from './profile-utils';
 
@@ -55,10 +55,6 @@ export const api = {
     };
   },
   logout: signOut,
-  forgotPassword: async (email, redirectTo) => {
-    await requestPasswordReset(email, redirectTo);
-    return { message: 'If that account exists, a password reset email has been sent.' };
-  },
   saveProfile: async (profile) => ({ profile: await saveMyProfile(profile) }),
   getProfile: async () => ({ profile: await getMyProfile() }),
   getProfileById: async (profileId) => ({ profile: await getProfile(profileId) }),

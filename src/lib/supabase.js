@@ -72,6 +72,10 @@ export function requireSupabase() {
   return supabase;
 }
 
+export function uniqueRealtimeChannelName(name) {
+  return `${name}-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+}
+
 export function throwIfError(result) {
   if (result.error) throw result.error;
   return result.data;

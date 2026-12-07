@@ -10,7 +10,7 @@ import DateMateAvatar from '../../components/ui/DateMateAvatar';
 import EmptyState from '../../components/ui/EmptyState';
 import ScreenHeader from '../../components/ui/ScreenHeader';
 import { api } from '../../lib/api';
-import { requireSupabase } from '../../lib/supabase';
+import { requireSupabase, uniqueRealtimeChannelName } from '../../lib/supabase';
 import { dateMessagePreview } from '../../lib/date-invites';
 import { normalizeId } from '../../lib/chat-data.mjs';
 
@@ -52,7 +52,7 @@ export default function MessagesScreen() {
   useEffect(() => {
     Promise.resolve().then(load);
     Promise.resolve().then(loadMatchPreviews);
-    const channel = requireSupabase().channel('conversation-list')
+    const channel = requireSupabase().channel(uniqueRealtimeChannelName('conversation-list'))
       .on('postgres_changes', { event: '*', schema: 'public', table: 'messages' }, () => {
         load();
       })

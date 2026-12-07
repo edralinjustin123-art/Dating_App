@@ -104,7 +104,7 @@ export default function SettingsScreen() {
       <SettingRow icon="sparkles-outline" title="New matches" right={<Switch value={preferences.matches_enabled} onValueChange={(value) => toggleNotification('matches_enabled', value)} trackColor={{ true: '#E83E67', false: '#DDD4D9' }} />} />
       <SettingRow icon="chatbubble-outline" title="Messages" right={<Switch value={preferences.messages_enabled} onValueChange={(value) => toggleNotification('messages_enabled', value)} trackColor={{ true: '#E83E67', false: '#DDD4D9' }} />} />
       <Text style={styles.sectionTitle}>Blocked profiles</Text>
-      <View style={styles.group}>
+      <View style={[styles.group, styles.blockedGroup]}>
         {blocks.length ? blocks.map((item) => <View key={item.id} style={styles.blockedRow}>
           <View style={{ flex: 1 }}><Text style={styles.blockedName}>DateMate member</Text><Text style={styles.blockedId}>{item.id.slice(0, 8)}…</Text></View>
           <Pressable disabled={busy} onPress={() => unblock(item.id)}><Text style={styles.action}>Unblock</Text></Pressable>
@@ -150,6 +150,7 @@ const styles = StyleSheet.create({
   settingTitle: { color: '#4C454E', fontSize: 14, fontWeight: '700' },
   settingDescription: { color: '#9B949D', fontSize: 12, lineHeight: 18, marginTop: 4 },
   group: { ...CardSurface, borderRadius: 24, paddingHorizontal: 13, paddingVertical: 6 },
+  blockedGroup: { marginBottom: 22 },
   blockedRow: { minHeight: 55, flexDirection: 'row', alignItems: 'center', borderBottomWidth: 1, borderBottomColor: '#F4ECEF' },
   blockedName: { color: '#4C454E', fontSize: 14, fontWeight: '800' },
   blockedId: { color: '#9B949D', fontSize: 11, marginTop: 4 },

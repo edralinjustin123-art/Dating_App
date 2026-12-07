@@ -3,7 +3,7 @@ import { StyleSheet, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Tabs } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { isSupabaseConfigured, requireSupabase } from '../../lib/supabase';
+import { isSupabaseConfigured, requireSupabase, uniqueRealtimeChannelName } from '../../lib/supabase';
 import { DateMateText as Text } from '../../components/ui/DateMateText';
 
 export default function TabsLayout() {
@@ -25,7 +25,7 @@ export default function TabsLayout() {
       .then(refreshUnread)
       .catch((error) => console.warn('Unread message count unavailable:', error.message));
     if (!isSupabaseConfigured) return undefined;
-    const channel = requireSupabase().channel('unread-messages')
+    const channel = requireSupabase().channel(uniqueRealtimeChannelName('unread-messages'))
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'messages' }, () => {
         refreshUnread().catch((error) => console.warn('Unread message count unavailable:', error.message));
       })

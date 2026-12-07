@@ -8,7 +8,7 @@ import EmptyState from '../components/ui/EmptyState';
 import DateMateAvatar from '../components/ui/DateMateAvatar';
 import ScreenHeader from '../components/ui/ScreenHeader';
 import { api } from '../lib/api';
-import { requireSupabase } from '../lib/supabase';
+import { requireSupabase, uniqueRealtimeChannelName } from '../lib/supabase';
 import { normalizeId } from '../lib/chat-data.mjs';
 import { getNotifications, markNotificationRead } from '../services/notifications';
 import { getProfile } from '../services/profiles';
@@ -44,7 +44,7 @@ export default function NotificationsScreen() {
 
   useEffect(() => {
     Promise.resolve().then(load);
-    const channel = requireSupabase().channel('notification-feed')
+    const channel = requireSupabase().channel(uniqueRealtimeChannelName('notification-feed'))
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'notifications' }, () => { load(); })
       .subscribe();
     return () => { requireSupabase().removeChannel(channel); };

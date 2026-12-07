@@ -44,7 +44,7 @@ export default function ReportScreen() {
 
   return <SafeAreaView style={styles.safe} edges={['top']}>
     <ScrollView contentContainerStyle={styles.content}>
-      <ScreenHeader title={isMessageReport ? 'Report message' : 'Report profile'} subtitle="Your report is private and reviewed by DateMate moderators." showBack />
+      <ScreenHeader title={isMessageReport ? 'Report message' : 'Report profile'} subtitle="Your report is private and reviewed by DateMate moderators." showBack showBrand={false} />
       <View style={styles.notice}><Ionicons name="shield-checkmark-outline" size={21} color="#E83E67" /><Text style={styles.noticeText}>{isMessageReport ? 'The selected message will be attached to your private report.' : 'If you feel unsafe, block this person too. Reporting alone does not stop future messages.'}</Text></View>
       <Text style={styles.label}>{isMessageReport ? 'Why are you reporting this message?' : 'Why are you reporting this profile?'}</Text>
       {reasons.map(([value, label]) => <Pressable key={value} onPress={() => setReason(value)} style={[styles.reason, reason === value && styles.reasonSelected]}>

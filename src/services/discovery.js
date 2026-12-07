@@ -1,4 +1,4 @@
-import { requireSupabase } from '../lib/supabase';
+import { requireSupabase, uniqueRealtimeChannelName } from '../lib/supabase';
 import { hydrateProfile } from './profiles';
 
 export async function getDiscoverProfiles({ limit = 20, offset = 0, minAge, maxAge, location, intention } = {}) {
@@ -21,7 +21,7 @@ export async function getDiscoverProfiles({ limit = 20, offset = 0, minAge, maxA
 
 export function subscribeToDiscoverProfiles(onChange) {
   return requireSupabase()
-    .channel('discover-profiles')
+    .channel(uniqueRealtimeChannelName('discover-profiles'))
     .on('postgres_changes', { event: '*', schema: 'public', table: 'profiles' }, onChange)
     .subscribe();
 }

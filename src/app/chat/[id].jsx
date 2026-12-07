@@ -9,7 +9,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import DateMateAvatar from '../../components/ui/DateMateAvatar';
 import { api } from '../../lib/api';
-import { requireSupabase } from '../../lib/supabase';
+import { requireSupabase, uniqueRealtimeChannelName } from '../../lib/supabase';
 import { getChatImageUrl, isActiveConversation } from '../../services/messaging';
 import { DATE_IDEAS, parseDateMessage, serializeDateMessage } from '../../lib/date-invites';
 import { normalizeId } from '../../lib/chat-data.mjs';
@@ -80,7 +80,7 @@ export default function ChatScreen() {
         userRef.current = data.user?.id;
         const canOpenConversation = await load();
         if (!active || !canOpenConversation) return;
-        const channel = client.channel(`conversation:${conversationId}`, {
+        const channel = client.channel(uniqueRealtimeChannelName(`conversation:${conversationId}`), {
           config: { broadcast: { self: false }, presence: { key: data.user.id } },
         })
           .on('postgres_changes', {
@@ -241,10 +241,11 @@ export default function ChatScreen() {
       { text: 'End match', style: 'destructive', onPress: async () => {
         try {
           await api.unmatch(currentMatchId);
-          router.replace('/(tabs)/messages');
         } catch (requestError) {
           Alert.alert('Could not end match', requestError.message);
+          return;
         }
+        router.replace('/(tabs)/messages');
       } },
     ]);
   };
