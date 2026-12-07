@@ -43,12 +43,30 @@ export async function getIncomingLikes() {
     .select('sender_id, created_at').eq('receiver_id', userId).order('created_at', { ascending: false });
   if (error) throw error;
   const validLikes = (likes || []).filter((like) => normalizeId(like.sender_id));
-  const senders = [...new Set(validLikes.map((like) => normalizeId(like.sender_id)))];
+  if (!validLikes.length) return [];
+  const { data: matchRows, error: matchesError } = await client.from('matches')
+    .select('user_one, user_two')
+    .or(`user_one.eq.${userId},user_two.eq.${userId}`);
+  if (matchesError) throw matchesError;
+  const matchedUserIds = new Set((matchRows || []).flatMap((match) => {
+    if (match.user_one === userId) return [normalizeId(match.user_two)].filter(Boolean);
+    if (match.user_two === userId) return [normalizeId(match.user_one)].filter(Boolean);
+    return [];
+  }));
+  const unmatchedLikes = validLikes.filter((like) => !matchedUserIds.has(normalizeId(like.sender_id)));
+  const senders = [...new Set(unmatchedLikes.map((like) => normalizeId(like.sender_id)))];
   if (!senders.length) return [];
-  const profiles = await Promise.all(senders.map((senderId) => getProfile(senderId)));
+  const { data: outgoingLikes, error: outgoingError } = await client.from('likes')
+    .select('receiver_id').eq('sender_id', userId).in('receiver_id', senders);
+  if (outgoingError) throw outgoingError;
+  const likedBackIds = new Set((outgoingLikes || []).map((like) => normalizeId(like.receiver_id)).filter(Boolean));
+  const pendingLikes = unmatchedLikes.filter((like) => !likedBackIds.has(normalizeId(like.sender_id)));
+  const pendingSenderIds = [...new Set(pendingLikes.map((like) => normalizeId(like.sender_id)))];
+  if (!pendingSenderIds.length) return [];
+  const profiles = await Promise.all(pendingSenderIds.map((senderId) => getProfile(senderId)));
   const byId = new Map(profiles.filter((profile) => normalizeId(profile?.id))
     .map((profile) => [normalizeId(profile.id), profile]));
-  return validLikes.flatMap((like) => {
+  return pendingLikes.flatMap((like) => {
     const senderId = normalizeId(like.sender_id);
     const normalized = normalizeIncomingLike(like, byId.get(senderId));
     return normalized ? [normalized] : [];
@@ -82,11 +100,21 @@ export async function getMatches() {
   const conversationByMatchId = new Map((conversations || [])
     .filter((conversation) => normalizeId(conversation.id) && normalizeId(conversation.match_id))
     .map((conversation) => [normalizeId(conversation.match_id), normalizeId(conversation.id)]));
+  const { data: existingMessages, error: messagesError } = await client.from('messages')
+    .select('match_id').in('match_id', matchIds);
+  if (messagesError) throw messagesError;
+  const messagedMatchIds = new Set((existingMessages || []).map((message) => normalizeId(message.match_id)).filter(Boolean));
   const resolvedMatches = await Promise.all(matches.map(async (match) => {
     const profileId = match.user_one === userId ? match.user_two : match.user_one;
     if (!normalizeId(profileId)) return null;
     const profile = await getProfile(profileId);
-    return normalizeMatch(match, profile, profileId, conversationByMatchId.get(normalizeId(match.id)));
+    return normalizeMatch(
+      match,
+      profile,
+      profileId,
+      conversationByMatchId.get(normalizeId(match.id)),
+      messagedMatchIds.has(normalizeId(match.id)),
+    );
   }));
   return resolvedMatches.filter(Boolean);
 }

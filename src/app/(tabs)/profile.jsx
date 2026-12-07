@@ -1,24 +1,23 @@
 import { CardSurface } from '../../constants/theme';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { ActivityIndicator, Image, ScrollView, StyleSheet, View } from 'react-native';
 import { DateMateAlert as Alert } from '../../components/ui/DateMateAlert';
 import { DateMatePressable as Pressable } from '../../components/ui/DateMatePressable';
 import { DateMateText as Text } from '../../components/ui/DateMateText';
-import { router } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import DateMateAvatar from '../../components/ui/DateMateAvatar';
 import EmptyState from '../../components/ui/EmptyState';
 import ScreenHeader from '../../components/ui/ScreenHeader';
-import { useAuth } from '../../hooks/use-auth';
 import { getMyProfile } from '../../services/profiles';
 import { requireSupabase } from '../../lib/supabase';
 
 export default function ProfileScreen() {
-  const { profile: authProfile } = useAuth();
-  const [profile, setProfile] = useState(authProfile);
+  const [profile, setProfile] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const isFetching = useRef(false);
   const interests = Array.from(new Set([...(profile?.interests || []), ...(profile?.hobbies || [])]));
   const savedPhotos = (profile?.photos || []).map((photo) => typeof photo === 'string'
     ? { id: photo, path: photo, photoUrl: /^https?:\/\//i.test(photo) ? photo : null }
@@ -46,20 +45,27 @@ export default function ProfileScreen() {
   ].filter((prompt) => prompt.value?.trim());
 
   function completionForProfile(nextProfile) {
+    const photos = nextProfile?.photos ?? [];
+    const thingsYouLove = nextProfile?.things_you_love ?? nextProfile?.interests ?? [];
+    const hobbies = nextProfile?.hobbies ?? [];
+    const promptAnswer = nextProfile?.prompt_answer ?? nextProfile?.profile_prompt_answer;
+    const lookingFor = nextProfile?.looking_for ?? nextProfile?.intention;
     const fields = [
-      Boolean(nextProfile?.display_name),
-      Boolean(nextProfile?.birthday),
-      Boolean(nextProfile?.bio),
-      Boolean(nextProfile?.photoUrl || nextProfile?.profile_photo || nextProfile?.photos?.length),
-      Boolean(nextProfile?.intention),
-      (nextProfile?.interests || []).length >= 3,
-      (nextProfile?.hobbies || []).length > 0,
+      Array.isArray(photos) && photos.length > 0,
+      Boolean(nextProfile?.bio?.trim()),
+      Boolean(promptAnswer?.trim()),
+      Array.isArray(thingsYouLove) && thingsYouLove.length > 0,
+      Array.isArray(hobbies) && hobbies.length > 0,
+      Boolean(lookingFor?.trim()),
+      Boolean(nextProfile?.location?.trim()),
     ];
     return Math.round(fields.filter(Boolean).length / fields.length * 100);
   }
   const completion = completionForProfile(profile);
 
   const load = useCallback(async () => {
+    if (isFetching.current) return;
+    isFetching.current = true;
     setLoading(true);
     try {
       setProfile(await getMyProfile());
@@ -67,14 +73,14 @@ export default function ProfileScreen() {
     } catch (requestError) {
       setError(requestError.message || 'Your profile could not be loaded.');
     } finally {
+      isFetching.current = false;
       setLoading(false);
     }
   }, []);
 
-  useEffect(() => { Promise.resolve().then(load); }, [load]);
-  useEffect(() => {
-    if (authProfile) Promise.resolve().then(() => setProfile(authProfile));
-  }, [authProfile]);
+  useFocusEffect(useCallback(() => {
+    load();
+  }, [load]));
 
   const confirmSignOut = () => Alert.alert('Log out?', 'You can sign back in anytime.', [
     { text: 'Cancel', style: 'cancel' },
@@ -87,10 +93,10 @@ export default function ProfileScreen() {
     } },
   ]);
 
-  if (loading) return <SafeAreaView style={styles.safe}><View style={styles.center}><ActivityIndicator color="#E83E67" /></View></SafeAreaView>;
-  if (error) return <SafeAreaView style={styles.safe}><View style={styles.content}><EmptyState icon="cloud-offline-outline" title="Profile unavailable" message={error} actionLabel="Try again" onAction={load} busy={loading} /></View></SafeAreaView>;
+  if (loading) return <SafeAreaView style={styles.safe} edges={['top']}><View style={styles.center}><ActivityIndicator color="#E83E67" /></View></SafeAreaView>;
+  if (error) return <SafeAreaView style={styles.safe} edges={['top']}><View style={styles.content}><EmptyState icon="cloud-offline-outline" title="Profile unavailable" message={error} actionLabel="Try again" onAction={load} busy={loading} /></View></SafeAreaView>;
 
-  return <SafeAreaView style={styles.safe} edges={['top']}>
+  return <SafeAreaView style={styles.safe} edges={['bottom']}>
     <ScrollView contentContainerStyle={styles.content}>
       <ScreenHeader title="Profile" rightIcon="settings-outline" rightLabel="Settings" onRightPress={() => router.push('/settings')} showBrand={false} variant="tab" />
       <View style={styles.profileHero}>
@@ -98,7 +104,7 @@ export default function ProfileScreen() {
           ? <View style={styles.avatarComplete}><DateMateAvatar uri={primaryPhotoUrl} size={84} /></View>
           : <View style={styles.avatarRing}>
             <View style={styles.avatarInner}><DateMateAvatar uri={primaryPhotoUrl} size={72} /></View>
-            <View style={styles.completionBadge}><Text style={styles.completionText}>{completion}% Complete</Text></View>
+            <View style={styles.completionBadge}><Text numberOfLines={1} style={styles.completionText}>{completion}% Complete</Text></View>
           </View>}
         <Text style={styles.profileName}>{profile?.display_name || 'Your profile'}{profile?.age ? `, ${profile.age}` : ''}</Text>
         {profile?.username ? <Text style={styles.profileUsername}>@{profile.username}</Text> : null}
@@ -110,34 +116,37 @@ export default function ProfileScreen() {
       <View style={styles.section}>
         <View style={styles.sectionHeader}>
           <Text style={styles.sectionTitle}>My Photos</Text>
-          <Pressable onPress={() => router.push('/profile/edit')}><Text style={styles.manage}>Manage</Text></Pressable>
         </View>
         <View style={styles.photoGrid}>
-          {profilePhotos.slice(0, 2).map((photo) => <View key={photo.id} style={styles.photoTile}>
-            <Image source={{ uri: photo.photoUrl }} style={styles.galleryPhoto} />
-            {photo.primary ? <View style={styles.primaryBadge}><Text style={styles.primaryText}>Primary</Text></View> : null}
-          </View>)}
-          <Pressable onPress={() => router.push('/profile/edit')} style={styles.addPhoto} accessibilityLabel="Add a photo">
-            <Ionicons name="add" size={24} color="#A62C4B" /><Text style={styles.addPhotoText}>Add</Text>
-          </Pressable>
+          {Array.from({ length: 3 }, (_, slotIndex) => {
+            const photo = profilePhotos[slotIndex];
+            return photo
+              ? <View key={photo.id} style={styles.photoTile}>
+                <Image source={{ uri: photo.photoUrl }} style={styles.galleryPhoto} />
+                {slotIndex === 0 ? <View style={styles.primaryBadge}><Text style={styles.primaryText}>Primary</Text></View> : null}
+              </View>
+              : <Pressable key={`add-photo-${slotIndex}`} onPress={() => router.push('/profile/edit')} style={styles.addPhoto} accessibilityLabel={`Add photo ${slotIndex + 1}`}>
+                <Ionicons name="add" size={24} color="#A62C4B" /><Text style={styles.addPhotoText}>Add</Text>
+              </Pressable>;
+          })}
         </View>
       </View>
       <View style={styles.section}>
-        <View style={styles.sectionHeader}><Text style={styles.sectionTitle}>My Prompts</Text><Pressable onPress={() => router.push('/profile/edit')}><Text style={styles.manage}>Edit</Text></Pressable></View>
+        <View style={styles.sectionHeader}><Text style={styles.sectionTitle}>My Prompts</Text></View>
         {profilePrompts.length > 0
           ? <View style={styles.promptList}>{profilePrompts.map((prompt) => <View key={prompt.label} style={styles.promptCard}>
             <Text style={styles.promptLabel}>{prompt.label}</Text>
             <Text style={styles.promptAnswer}>{prompt.value}</Text>
           </View>)}</View>
-          : <Pressable onPress={() => router.push('/profile/edit')} style={styles.promptEmpty}>
+          : <View style={styles.promptEmpty}>
             <Text style={styles.emptyPromptText}>Add a bio, share what you’re looking for, or answer a profile prompt.</Text>
-          </Pressable>}
+          </View>}
       </View>
       <View style={styles.section}>
-        <View style={styles.sectionHeader}><Text style={styles.sectionTitle}>Interests</Text><Pressable onPress={() => router.push('/profile/edit')}><Text style={styles.manage}>+ Edit</Text></Pressable></View>
+        <View style={styles.sectionHeader}><Text style={styles.sectionTitle}>Interests</Text></View>
         {interests.length > 0
           ? <View style={styles.chips}>{interests.map((item) => <Text style={styles.chip} key={item}>{item}</Text>)}</View>
-          : <Pressable onPress={() => router.push('/profile/edit')}><Text style={styles.emptyPromptText}>Add a few interests to your profile.</Text></Pressable>}
+          : <Text style={styles.emptyPromptText}>Add a few interests to your profile.</Text>}
       </View>
       <View style={styles.menu}>
         <MenuItem icon="shield-checkmark-outline" label="Safety & privacy" onPress={() => router.push('/settings')} />
@@ -163,8 +172,8 @@ const styles = StyleSheet.create({
   avatarRing: { width: 88, height: 88, borderRadius: 44, borderWidth: 3, borderTopColor: '#FF2465', borderRightColor: '#FF2465', borderBottomColor: '#FF2465', borderLeftColor: '#FFE3EC', alignItems: 'center', justifyContent: 'center', backgroundColor: '#FFF' },
   avatarInner: { width: 72, height: 72, borderRadius: 36, overflow: 'hidden' },
   avatarComplete: { width: 84, height: 84, borderRadius: 42, overflow: 'hidden' },
-  completionBadge: { position: 'absolute', bottom: -6, left: 5, right: 5, height: 20, borderRadius: 10, backgroundColor: '#FF2465', alignItems: 'center', justifyContent: 'center' },
-  completionText: { color: '#FFF', fontSize: 11, fontWeight: '800' },
+  completionBadge: { position: 'absolute', bottom: -8, alignSelf: 'center', minWidth: 112, paddingHorizontal: 12, paddingVertical: 4, borderRadius: 10, backgroundColor: '#FF2465', alignItems: 'center', justifyContent: 'center' },
+  completionText: { color: '#FFF', fontSize: 11.5, fontFamily: 'PlusJakartaSans_700Bold', fontWeight: '700' },
   profileName: { color: '#1F1216', fontSize: 17, fontWeight: '800', marginTop: 10 },
   profileUsername: { color: '#FF2465', fontSize: 12, fontWeight: '700', marginTop: 3 },
   profileLocation: { color: '#7A6269', fontSize: 12, marginTop: 3 },
@@ -173,13 +182,12 @@ const styles = StyleSheet.create({
   section: { ...CardSurface, padding: 12, borderRadius: 24 },
   sectionHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 9 },
   sectionTitle: { color: '#A62C4B', fontSize: 13, fontWeight: '800', letterSpacing: 0.45, textTransform: 'uppercase' },
-  manage: { color: '#7A6269', fontSize: 12, fontWeight: '700' },
-  photoGrid: { flexDirection: 'row', gap: 8 },
-  photoTile: { width: '31.5%', aspectRatio: 0.72, borderRadius: 13, overflow: 'hidden', backgroundColor: '#F7DCE2' },
+  photoGrid: { flexDirection: 'row', gap: 10 },
+  photoTile: { flex: 1, minWidth: 0, aspectRatio: 0.75, borderRadius: 13, overflow: 'hidden', backgroundColor: '#F7DCE2' },
   galleryPhoto: { width: '100%', height: '100%' },
   primaryBadge: { position: 'absolute', left: 5, bottom: 5, paddingHorizontal: 6, paddingVertical: 3, borderRadius: 99, backgroundColor: 'rgba(31,18,22,0.72)' },
   primaryText: { color: '#FFF', fontSize: 11, fontWeight: '700' },
-  addPhoto: { width: '31.5%', aspectRatio: 0.72, borderRadius: 13, borderWidth: 1, borderStyle: 'dashed', borderColor: 'rgba(166,44,75,0.35)', backgroundColor: 'rgba(247,220,226,0.2)', alignItems: 'center', justifyContent: 'center', gap: 2 },
+  addPhoto: { flex: 1, minWidth: 0, aspectRatio: 0.75, borderRadius: 13, borderWidth: 1, borderStyle: 'dashed', borderColor: 'rgba(166,44,75,0.35)', backgroundColor: 'rgba(247,220,226,0.2)', alignItems: 'center', justifyContent: 'center', gap: 2 },
   addPhotoText: { color: '#A62C4B', fontSize: 11, fontWeight: '700' },
   promptList: { gap: 7 },
   promptCard: { paddingHorizontal: 10, paddingVertical: 9, borderRadius: 20, backgroundColor: '#FAF6F6' },

@@ -6,33 +6,34 @@ import { DateMatePressable as Pressable } from '../../components/ui/DateMatePres
 import { DateMateText as Text, DateMateTextInput as TextInput } from '../../components/ui/DateMateText';
 import { router, useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import * as ImagePicker from 'expo-image-picker';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import DateMateAvatar from '../../components/ui/DateMateAvatar';
 import { api } from '../../lib/api';
 import { requireSupabase } from '../../lib/supabase';
-import { getChatImageUrl, isActiveConversation, uploadChatImage } from '../../services/messaging';
+import { getChatImageUrl, isActiveConversation } from '../../services/messaging';
 import { DATE_IDEAS, parseDateMessage, serializeDateMessage } from '../../lib/date-invites';
 import { normalizeId } from '../../lib/chat-data.mjs';
 
 export default function ChatScreen() {
   const insets = useSafeAreaInsets();
-  const { id, name, photo, userId, matchId } = useLocalSearchParams();
+  const { id, name, photo, userId, matchId, focusComposer } = useLocalSearchParams();
   const conversationId = normalizeId(Array.isArray(id) ? id[0] : id) || '';
   const profileId = normalizeId(Array.isArray(userId) ? userId[0] : userId) || '';
   const currentMatchId = normalizeId(Array.isArray(matchId) ? matchId[0] : matchId) || '';
+  const focusComposerOnOpen = (Array.isArray(focusComposer) ? focusComposer[0] : focusComposer) === 'true';
   const [messages, setMessages] = useState([]);
   const [text, setText] = useState('');
-  const [image, setImage] = useState(null);
   const [loading, setLoading] = useState(true);
   const [sending, setSending] = useState(false);
   const [activeConversation, setActiveConversation] = useState(false);
   const [error, setError] = useState('');
   const [typing, setTyping] = useState(false);
+  const [presenceOnline, setPresenceOnline] = useState(null);
   const [datePickerOpen, setDatePickerOpen] = useState(false);
   const [safetyOpen, setSafetyOpen] = useState(false);
   const [replyingToInvite, setReplyingToInvite] = useState(null);
   const listRef = useRef(null);
+  const composerRef = useRef(null);
   const channelRef = useRef(null);
   const typingTimer = useRef(null);
   const userRef = useRef(null);
@@ -44,7 +45,7 @@ export default function ChatScreen() {
       if (!active) {
         setActiveConversation(false);
         setMessages([]);
-        setImage(null);
+        setPresenceOnline(null);
         setError('This conversation is no longer active.');
         return false;
       }
@@ -79,7 +80,9 @@ export default function ChatScreen() {
         userRef.current = data.user?.id;
         const canOpenConversation = await load();
         if (!active || !canOpenConversation) return;
-        const channel = client.channel(`conversation:${conversationId}`, { config: { broadcast: { self: false } } })
+        const channel = client.channel(`conversation:${conversationId}`, {
+          config: { broadcast: { self: false }, presence: { key: data.user.id } },
+        })
           .on('postgres_changes', {
             event: 'INSERT',
             schema: 'public',
@@ -96,7 +99,19 @@ export default function ChatScreen() {
             if (payload?.userId === userRef.current) return;
             setTyping(Boolean(payload?.isTyping));
           })
-          .subscribe();
+          .on('presence', { event: 'sync' }, () => {
+            setPresenceOnline(Boolean(profileId && channel.presenceState()[profileId]?.length));
+          })
+          .on('presence', { event: 'join' }, () => {
+            setPresenceOnline(Boolean(profileId && channel.presenceState()[profileId]?.length));
+          })
+          .on('presence', { event: 'leave' }, () => {
+            setPresenceOnline(Boolean(profileId && channel.presenceState()[profileId]?.length));
+          })
+          .subscribe((status) => {
+            if (status === 'SUBSCRIBED') channel.track({ userId: data.user.id });
+            else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') setPresenceOnline(null);
+          });
         channelRef.current = channel;
       } catch (requestError) {
         if (active) {
@@ -111,7 +126,13 @@ export default function ChatScreen() {
       if (typingTimer.current) clearTimeout(typingTimer.current);
       if (channelRef.current) client.removeChannel(channelRef.current);
     };
-  }, [conversationId, currentMatchId, load]);
+  }, [conversationId, currentMatchId, load, profileId]);
+
+  useEffect(() => {
+    if (!focusComposerOnOpen || !activeConversation) return undefined;
+    const frame = requestAnimationFrame(() => composerRef.current?.focus());
+    return () => cancelAnimationFrame(frame);
+  }, [activeConversation, focusComposerOnOpen]);
 
   const sendTyping = (value) => {
     if (!activeConversation) return;
@@ -124,38 +145,16 @@ export default function ChatScreen() {
     }, 1400);
   };
 
-  const pickImage = async () => {
-    if (!activeConversation) return;
-    const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (!permission.granted) {
-      Alert.alert('Photo access needed', 'Allow access to your library to share an image.');
-      return;
-    }
-    const result = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ['images'],
-      allowsEditing: true,
-      quality: 0.8,
-    });
-    if (!result.canceled) setImage(result.assets[0]);
-  };
-
   const send = async () => {
     const value = text.trim();
-    if (!activeConversation || !conversationId || ((!value && !image) || sending)) return;
+    if (!activeConversation || !conversationId || !value || sending) return;
     setSending(true);
     try {
-      let imagePath = null;
-      let imageUrl = null;
-      if (image) {
-        imagePath = await uploadChatImage(currentMatchId, image);
-        imageUrl = await getChatImageUrl(imagePath);
-      }
-      const { message } = await api.sendMessage(conversationId, value, imagePath);
+      const { message } = await api.sendMessage(conversationId, value);
       setMessages((items) => items.some((item) => item.id === message.id)
         ? items
-        : [...items, { ...message, imageUrl }]);
+        : [...items, message]);
       setText('');
-      setImage(null);
       await channelRef.current?.send({ type: 'broadcast', event: 'typing', payload: { userId: userRef.current, isTyping: false } });
       requestAnimationFrame(() => listRef.current?.scrollToEnd({ animated: true }));
     } catch (requestError) {
@@ -264,14 +263,14 @@ export default function ChatScreen() {
   ]);
 
   const missingMatch = !conversationId || !currentMatchId;
-  const displayedError = error || (missingMatch ? 'An active match is required to message or share photos.' : '');
+  const displayedError = error || (missingMatch ? 'An active match is required to message.' : '');
 
   return <SafeAreaView style={styles.safe}>
     <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined} keyboardVerticalOffset={3}>
       <View style={styles.header}>
         <Pressable onPress={() => router.back()} style={styles.back} accessibilityLabel="Go back"><Ionicons name="chevron-back" size={24} color="#37333A" /></Pressable>
-        <DateMateAvatar uri={String(photo || '')} size={43} borderRadius={16} online />
-        <View style={styles.headerInfo}><Text style={styles.name}>{name || 'Your match'}</Text><Text style={styles.status}>Your private conversation</Text></View>
+        <DateMateAvatar uri={String(photo || '')} size={43} online={presenceOnline} />
+        <View style={styles.headerInfo}><Text style={styles.name}>{name || 'Your match'}</Text><Text style={styles.status}>{presenceOnline === null ? 'Your private conversation' : presenceOnline ? 'Online' : 'Offline'}</Text></View>
         <Pressable disabled={!activeConversation} onPress={() => { setReplyingToInvite(null); setDatePickerOpen(true); }} style={[styles.headerAction, !activeConversation && styles.disabled]} accessibilityLabel="Suggest a date">
           <Ionicons name="calendar-outline" size={21} color="#FF2465" />
         </Pressable>
@@ -363,11 +362,9 @@ export default function ChatScreen() {
             </Pressable>)}
         </ScrollView>
       </View>
-      {image && <View style={styles.previewRow}><Image source={{ uri: image.uri }} style={styles.imagePreview} /><Pressable onPress={() => setImage(null)} style={styles.removePreview}><Ionicons name="close" size={15} color="#FFF" /></Pressable></View>}
       <View style={styles.composer}>
-        <Pressable disabled={!activeConversation} onPress={pickImage} style={[styles.attach, !activeConversation && styles.disabled]} accessibilityLabel="Attach an image"><Ionicons name="image-outline" size={21} color="#E83E67" /></Pressable>
-        <TextInput editable={activeConversation} style={styles.input} placeholder="Write a message…" placeholderTextColor="#A8A1A9" value={text} onChangeText={sendTyping} multiline maxLength={2000} />
-        <Pressable disabled={!activeConversation || (!text.trim() && !image) || sending} onPress={send} style={[styles.sendButton, (!activeConversation || !text.trim() && !image || sending) && styles.disabled]}>
+        <TextInput ref={composerRef} editable={activeConversation} style={styles.input} placeholder="Write a message…" placeholderTextColor="#A8A1A9" value={text} onChangeText={sendTyping} multiline maxLength={2000} />
+        <Pressable disabled={!activeConversation || !text.trim() || sending} onPress={send} style={[styles.sendButton, (!activeConversation || !text.trim() || sending) && styles.disabled]}>
           {sending ? <ActivityIndicator color="#FFF" size="small" /> : <Ionicons name="arrow-up" size={22} color="#FFF" />}
         </Pressable>
       </View>
@@ -479,11 +476,7 @@ const styles = StyleSheet.create({
   icebreaker: { maxWidth: 220, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 999, backgroundColor: '#FFF2F6' },
   icebreakerText: { color: '#A62C4B', fontSize: 11, fontWeight: '700' },
   typing: { color: '#9B949D', fontSize: 12, fontStyle: 'italic', marginBottom: 9 },
-  previewRow: { marginLeft: 16, marginBottom: 5, alignSelf: 'flex-start', position: 'relative' },
-  imagePreview: { width: 60, height: 68, borderRadius: 12, backgroundColor: '#FCE8EF' },
-  removePreview: { position: 'absolute', right: -6, top: -6, width: 22, height: 22, borderRadius: 11, backgroundColor: '#C8445E', alignItems: 'center', justifyContent: 'center' },
   composer: { minHeight: 65, paddingHorizontal: 12, paddingVertical: 9, flexDirection: 'row', alignItems: 'flex-end', gap: 8, borderTopWidth: 1, borderColor: '#F1E3E8', backgroundColor: '#FFF' },
-  attach: { height: 48, width: 44, alignItems: 'center', justifyContent: 'center' },
   input: { flex: 1, minHeight: 48, maxHeight: 110, borderRadius: 22, backgroundColor: '#FFF4F7', paddingHorizontal: 15, paddingTop: 13, paddingBottom: 11, fontSize: 15, color: '#302A32' },
   sendButton: { height: 48, width: 48, borderRadius: 18, backgroundColor: '#E83E67', alignItems: 'center', justifyContent: 'center' },
   disabled: { opacity: 0.45 },

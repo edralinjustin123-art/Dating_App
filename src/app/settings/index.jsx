@@ -3,15 +3,16 @@ import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, ScrollView, StyleSheet, Switch, View } from 'react-native';
 import { DateMateAlert as Alert } from '../../components/ui/DateMateAlert';
 import { DateMatePressable as Pressable } from '../../components/ui/DateMatePressable';
-import { DateMateText as Text, DateMateTextInput as TextInput } from '../../components/ui/DateMateText';
+import { DateMateText as Text } from '../../components/ui/DateMateText';
 import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import ScreenHeader from '../../components/ui/ScreenHeader';
 import EmptyState from '../../components/ui/EmptyState';
+import PasswordUpdateForm from '../../components/auth/PasswordUpdateForm';
 import { api } from '../../lib/api';
 import { getNotificationPreferences, getBlockedProfiles, getMyProfile, saveNotificationPreferences, saveMyProfile } from '../../services/profiles';
-import { signIn, signOut, updatePassword } from '../../services/auth';
+import { signOut } from '../../services/auth';
 import { requireSupabase } from '../../lib/supabase';
 
 export default function SettingsScreen() {
@@ -19,8 +20,6 @@ export default function SettingsScreen() {
   const [profile, setProfile] = useState(null);
   const [email, setEmail] = useState('');
   const [blocks, setBlocks] = useState([]);
-  const [currentPassword, setCurrentPassword] = useState('');
-  const [newPassword, setNewPassword] = useState('');
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -81,25 +80,6 @@ export default function SettingsScreen() {
     }
   };
 
-  const savePassword = async () => {
-    if (newPassword.length < 8 || !currentPassword) {
-      Alert.alert('Check your password', 'Enter your current password and choose a new password with at least 8 characters.');
-      return;
-    }
-    setBusy(true);
-    try {
-      await signIn(email, currentPassword);
-      await updatePassword(newPassword);
-      setCurrentPassword('');
-      setNewPassword('');
-      Alert.alert('Password changed', 'Your password has been updated.');
-    } catch (requestError) {
-      Alert.alert('Password not changed', requestError.message);
-    } finally {
-      setBusy(false);
-    }
-  };
-
   const logout = async () => {
     setBusy(true);
     try {
@@ -130,12 +110,12 @@ export default function SettingsScreen() {
           <Pressable disabled={busy} onPress={() => unblock(item.id)}><Text style={styles.action}>Unblock</Text></Pressable>
         </View>) : <Text style={styles.emptyText}>Profiles you block will appear here.</Text>}
       </View>
-      <Text style={styles.sectionTitle}>Change password</Text>
-      <View style={styles.group}>
-        <TextInput value={currentPassword} onChangeText={setCurrentPassword} secureTextEntry autoComplete="current-password" style={styles.input} placeholder="Current password" placeholderTextColor="#A8A1A9" />
-        <TextInput value={newPassword} onChangeText={setNewPassword} secureTextEntry autoComplete="new-password" style={styles.input} placeholder="New password (8+ characters)" placeholderTextColor="#A8A1A9" />
-        <Pressable disabled={busy} onPress={savePassword} style={styles.changeButton}><Text style={styles.changeText}>{busy ? 'Updating…' : 'Update password'}</Text></Pressable>
-      </View>
+      <PasswordUpdateForm
+        initialEmail={email}
+        emailLocked
+        title="Change Password"
+        description="Verify your current password before choosing a new one."
+      />
       <Text style={styles.sectionTitle}>About</Text>
       <View style={styles.group}>
         <ActionRow title="Terms of Service" onPress={() => router.push('/legal/terms')} />
@@ -160,7 +140,7 @@ function ActionRow({ title, onPress }) {
 }
 
 const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: '#FFF9FB' },
+  safe: { flex: 1, backgroundColor: '#FAF6F6' },
   content: { padding: 20, paddingTop: 12, paddingBottom: 36 },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   sectionTitle: { color: '#302A32', fontSize: 15, fontWeight: '800', marginTop: 19, marginBottom: 9 },
@@ -175,9 +155,6 @@ const styles = StyleSheet.create({
   blockedId: { color: '#9B949D', fontSize: 11, marginTop: 4 },
   emptyText: { color: '#9B949D', fontSize: 13, paddingVertical: 14 },
   action: { color: '#E83E67', fontSize: 13, fontWeight: '800', padding: 11 },
-  input: { height: 50, borderRadius: 20, backgroundColor: '#FFF9FB', borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(31,18,22,0.08)', paddingHorizontal: 14, color: '#302A32', fontSize: 14, marginTop: 8 },
-  changeButton: { height: 48, borderRadius: 15, alignItems: 'center', justifyContent: 'center', backgroundColor: '#FCE8EF', marginTop: 10, marginBottom: 8 },
-  changeText: { color: '#B54765', fontWeight: '800', fontSize: 14 },
   actionRow: { height: 52, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderBottomWidth: 1, borderBottomColor: '#F4ECEF' },
   logout: { height: 49, flexDirection: 'row', gap: 8, alignItems: 'center', justifyContent: 'center', marginTop: 16 },
   logoutText: { color: '#C8445E', fontWeight: '800', fontSize: 15 },

@@ -1,6 +1,6 @@
 import { requireSupabase } from '../lib/supabase';
 import { normalizeProfile } from '../lib/profile-utils';
-import { deleteProfilePhotoFile, getProfilePhotoUrl, uploadProfilePhotoFile } from './storage';
+import { deleteProfilePhotoFile, getProfilePhotoUrl, uploadProfilePhotoFile, withTimeout } from './storage';
 
 export async function hydrateProfile(row) {
   if (!row) return null;
@@ -26,7 +26,7 @@ export async function getMyProfile() {
 
 export async function saveMyProfile(profile) {
   const client = requireSupabase();
-  const { data: userResult, error: userError } = await client.auth.getUser();
+  const { data: userResult, error: userError } = await withTimeout(client.auth.getUser(), 'Authentication check');
   if (userError) throw userError;
   if (!userResult.user) throw new Error('Sign in to save your profile.');
 
@@ -53,13 +53,15 @@ export async function saveMyProfile(profile) {
       : {}),
     ...(profile.discoverable !== undefined ? { discoverable: profile.discoverable } : {}),
   };
-  const { data: updatedProfile, error } = await client.from('profiles').update(row)
-    .eq('id', userResult.user.id).select('id').maybeSingle();
+  const { data: updatedProfile, error } = await withTimeout(
+    client.from('profiles').update(row).eq('id', userResult.user.id).select('id').maybeSingle(),
+    'Profile save',
+  );
   if (error) throw error;
   if (!updatedProfile) {
     throw new Error('No editable profile was found for this account. Sign out and back in, then try again.');
   }
-  return getMyProfile();
+  return withTimeout(getMyProfile(), 'Profile refresh');
 }
 
 export async function getProfile(profileId) {
@@ -70,38 +72,69 @@ export async function getProfile(profileId) {
   return hydrateProfile(data[0]);
 }
 
-export async function uploadProfilePhoto(asset) {
+export async function uploadProfilePhoto(asset, slotIndex) {
   const client = requireSupabase();
-  const { data: authData, error: authError } = await client.auth.getUser();
+  const { data: authData, error: authError } = await withTimeout(client.auth.getUser(), 'Authentication check');
   if (authError) throw authError;
   if (!authData.user) throw new Error('Sign in to upload a photo.');
-  const { path } = await uploadProfilePhotoFile(client, authData.user.id, asset);
+  const { path } = await uploadProfilePhotoFile(client, authData.user.id, asset, slotIndex);
 
   let profile;
   try {
-    profile = await getMyProfile();
+    profile = await withTimeout(getMyProfile(), 'Profile load');
   } catch (error) {
-    const cleanupError = await deleteProfilePhotoFile(client, path);
+    let cleanupError;
+    try {
+      cleanupError = await withTimeout(deleteProfilePhotoFile(client, path), 'Photo cleanup');
+    } catch (cleanupRequestError) {
+      cleanupError = cleanupRequestError;
+    }
     if (cleanupError) {
       throw new Error(`${error.message} The uploaded photo could not be removed: ${cleanupError.message}`);
     }
     throw error;
   }
   if (!profile) {
-    const cleanupError = await deleteProfilePhotoFile(client, path);
+    let cleanupError;
+    try {
+      cleanupError = await withTimeout(deleteProfilePhotoFile(client, path), 'Photo cleanup');
+    } catch (cleanupRequestError) {
+      cleanupError = cleanupRequestError;
+    }
     if (cleanupError) {
       throw new Error(`Your profile could not be loaded. The uploaded photo could not be removed: ${cleanupError.message}`);
     }
     throw new Error('Your profile could not be loaded.');
   }
   const previousPhotos = (profile?.photos || []).map((item) => (typeof item === 'string' ? item : item.path));
-  const nextPhotos = [...new Set([...previousPhotos, path])];
-  const { error: profileError } = await client.from('profiles').update({
-    profile_photo: path,
-    photos: nextPhotos,
-  }).eq('id', authData.user.id);
+  const primaryPhotoPath = profile.profile_photo || profile.profilePhotoPath || previousPhotos[0] || path;
+  const nextPhotos = [...new Set([primaryPhotoPath, ...previousPhotos, path])];
+  let profileError;
+  try {
+    const result = await withTimeout(client.from('profiles').update({
+      profile_photo: primaryPhotoPath,
+      photos: nextPhotos,
+    }).eq('id', authData.user.id), 'Photo profile save');
+    profileError = result.error;
+  } catch (requestError) {
+    let cleanupError;
+    try {
+      cleanupError = await withTimeout(deleteProfilePhotoFile(client, path), 'Photo cleanup');
+    } catch (cleanupRequestError) {
+      cleanupError = cleanupRequestError;
+    }
+    if (cleanupError) {
+      throw new Error(`${requestError.message} The uploaded photo could not be removed: ${cleanupError.message}`);
+    }
+    throw requestError;
+  }
   if (profileError) {
-    const cleanupError = await deleteProfilePhotoFile(client, path);
+    let cleanupError;
+    try {
+      cleanupError = await withTimeout(deleteProfilePhotoFile(client, path), 'Photo cleanup');
+    } catch (cleanupRequestError) {
+      cleanupError = cleanupRequestError;
+    }
     if (cleanupError) {
       throw new Error(`${profileError.message} The uploaded photo could not be removed: ${cleanupError.message}`);
     }
@@ -112,22 +145,23 @@ export async function uploadProfilePhoto(asset) {
 
 export async function deleteProfilePhoto(path) {
   const client = requireSupabase();
-  const { data: authData, error: authError } = await client.auth.getUser();
+  const { data: authData, error: authError } = await withTimeout(client.auth.getUser(), 'Authentication check');
   if (authError) throw authError;
   if (!authData.user) throw new Error('Sign in to remove a photo.');
   if (!path.startsWith(`${authData.user.id}/`)) throw new Error('You can only remove your own photos.');
-  const profile = await getMyProfile();
+  const profile = await withTimeout(getMyProfile(), 'Profile load');
   if (!profile) throw new Error('Your profile could not be loaded.');
   const remainingPhotos = profile.photos
     .map((item) => (typeof item === 'string' ? item : item.path))
     .filter((item) => item !== path);
   const nextProfilePhoto = profile.profile_photo === path ? remainingPhotos[0] || null : profile.profile_photo;
-  const { error: updateError } = await client.from('profiles').update({
+  const nextPhotos = [...new Set([nextProfilePhoto, ...remainingPhotos].filter(Boolean))];
+  const { error: updateError } = await withTimeout(client.from('profiles').update({
     profile_photo: nextProfilePhoto,
-    photos: remainingPhotos,
-  }).eq('id', profile.id);
+    photos: nextPhotos,
+  }).eq('id', profile.id), 'Photo removal save');
   if (updateError) throw updateError;
-  const deleteError = await deleteProfilePhotoFile(client, path);
+  const deleteError = await withTimeout(deleteProfilePhotoFile(client, path), 'Photo removal');
   if (deleteError) throw deleteError;
 }
 

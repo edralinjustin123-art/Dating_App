@@ -35,13 +35,15 @@ export function DateMateAlertHost() {
   const alertState = useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
   const insets = useSafeAreaInsets();
 
+  if (!alertState) return null;
+
   const dismiss = (button) => {
     setActiveAlert(null);
     button?.onPress?.();
   };
 
   return <Modal
-    visible={Boolean(alertState)}
+    visible
     transparent
     animationType="slide"
     onRequestClose={() => dismiss()}

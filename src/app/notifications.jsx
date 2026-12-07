@@ -87,7 +87,7 @@ export default function NotificationsScreen() {
   const unreadCount = items.filter((item) => !item.is_read).length;
   return <SafeAreaView style={styles.safe} edges={['top']}>
     <ScrollView contentContainerStyle={styles.content}>
-      <ScreenHeader title="Notifications" subtitle={unreadCount ? `${unreadCount} unread` : 'You’re all caught up'} showBack />
+      <ScreenHeader title="Notifications" subtitle={unreadCount ? `${unreadCount} unread` : 'You’re all caught up'} showBack showBrand={false} />
       {unreadCount > 0 && <Pressable disabled={busy} onPress={markAll} style={styles.markAll}><Text style={styles.markAllText}>{busy ? 'Updating…' : 'Mark all as read'}</Text></Pressable>}
       {loading ? <ActivityIndicator color="#E83E67" style={styles.loader} />
         : error ? <EmptyState icon="cloud-offline-outline" title="Notifications unavailable" message={error} actionLabel="Try again" onAction={load} busy={loading} />

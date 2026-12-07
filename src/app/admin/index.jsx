@@ -792,7 +792,7 @@ const styles = StyleSheet.create({
   header: { minHeight: 65, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 19, paddingVertical: 11, backgroundColor: COLORS.surface, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: COLORS.line },
   headerMain: { flexDirection: 'row', alignItems: 'center', gap: 11 },
   markBadge: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center', borderRadius: 15, backgroundColor: '#FFE3EC' },
-  headerTitle: { color: COLORS.navy, fontSize: 21, fontWeight: '700', fontFamily: 'PlayfairDisplay_700Bold' },
+  headerTitle: { color: COLORS.navy, fontSize: 21, fontWeight: '700', fontFamily: 'PlusJakartaSans_700Bold' },
   livePill: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 10, paddingVertical: 6, borderRadius: 99, backgroundColor: '#ECF8F1', borderWidth: 1, borderColor: '#D5EDDF' },
   liveDot: { width: 7, height: 7, borderRadius: 4, backgroundColor: COLORS.success },
   liveText: { color: COLORS.success, fontSize: 10, fontWeight: '800' },

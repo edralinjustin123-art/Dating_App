@@ -83,7 +83,7 @@ export default function MessagesScreen() {
     });
   };
 
-  return <SafeAreaView style={styles.safe} edges={['top']}>
+  return <SafeAreaView style={styles.safe} edges={[]}>
     <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
       <ScreenHeader title="Messages" showBrand={false} variant="tab" rightIcon="notifications-outline" rightLabel="Notifications" onRightPress={() => router.push('/notifications')} />
       <View style={styles.search}>

@@ -44,6 +44,8 @@ test('keeps match previews stable but leaves unresolved conversation IDs non-nav
   assert.equal(normalizeMatch(match, profile, userId, conversationId), null);
   assert.equal(normalizeMatch(match, profile, otherUserId, null).conversationId, null);
   assert.equal(normalizeMatch(match, profile, otherUserId, conversationId).conversationId, conversationId);
+  assert.equal(normalizeMatch(match, profile, otherUserId, conversationId).hasMessages, false);
+  assert.equal(normalizeMatch(match, profile, otherUserId, conversationId, true).hasMessages, true);
 });
 
 test('filters malformed messages and preserves valid existing conversation messages', () => {

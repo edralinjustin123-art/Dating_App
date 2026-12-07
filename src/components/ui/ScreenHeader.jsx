@@ -4,6 +4,7 @@ import { DateMateText as Text } from './DateMateText';
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { DateMateBrandHeader } from './DateMateBrand';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 export default function ScreenHeader({
   title,
@@ -16,7 +17,8 @@ export default function ScreenHeader({
   variant = 'default',
 }) {
   const isTabHeader = variant === 'tab';
-  return <View style={[styles.row, isTabHeader && styles.tabRow]}>
+  const insets = useSafeAreaInsets();
+  return <View style={[styles.row, isTabHeader && [styles.tabRow, { paddingTop: Math.max(12, insets.top) }]]}>
     {showBack && <Pressable onPress={onBack || router.back} style={styles.back} accessibilityLabel="Go back">
       <Ionicons name="chevron-back" size={26} color="#25212B" />
     </Pressable>}

@@ -12,9 +12,11 @@ import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useAuth } from '../hooks/use-auth';
 import { getAge } from '../lib/profile-utils';
 import { saveMyProfile, uploadProfilePhoto } from '../services/profiles';
+import { signOut } from '../services/auth';
 import PrimaryButton from '../components/ui/PrimaryButton';
 import { DateMateBrandHeader } from '../components/ui/DateMateBrand';
 import { PROFILE_PROMPT_OPTIONS } from '../constants/profilePrompts';
+import { toggleLimitedSelection } from '../lib/profile-selections.mjs';
 
 const interestOptions = ['Coffee', 'Travel', 'Music', 'Food', 'Art', 'Hiking', 'Books', 'Movies', 'Fitness', 'Dogs', 'Cooking', 'Nature', 'Gaming', 'Photography'];
 const hobbyOptions = ['Running', 'Board games', 'Baking', 'Live music', 'Gardening', 'Volunteering', 'Cycling', 'Painting', 'Yoga', 'Camping', 'Dancing', 'Learning languages'];
@@ -43,14 +45,26 @@ export default function OnboardingScreen() {
   const [genderPickerOpen, setGenderPickerOpen] = useState(false);
   const [previewOpen, setPreviewOpen] = useState(false);
   const [birthdayDraft, setBirthdayDraft] = useState(() => getBirthdayParts(profile?.birthday));
-  const [interests, setInterests] = useState(profile?.interests || []);
-  const [hobbies, setHobbies] = useState(profile?.hobbies || []);
+  const [interests, setInterests] = useState(Array.isArray(profile?.interests) ? profile.interests : []);
+  const [hobbies, setHobbies] = useState(Array.isArray(profile?.hobbies) ? profile.hobbies : []);
   const [busy, setBusy] = useState(false);
 
-  const toggleInterest = (interest) => setInterests((items) =>
-    items.includes(interest) ? items.filter((item) => item !== interest) : [...items, interest]);
-  const toggleHobby = (hobby) => setHobbies((items) =>
-    items.includes(hobby) ? items.filter((item) => item !== hobby) : [...items, hobby]);
+  const toggleInterest = (interest) => {
+    const result = toggleLimitedSelection(interests, interest, 3);
+    if (result.limitReached) {
+      Alert.alert('Interest limit reached', 'Choose up to three things you love.');
+      return;
+    }
+    setInterests(result.items);
+  };
+  const toggleHobby = (hobby) => {
+    const result = toggleLimitedSelection(hobbies, hobby, 3);
+    if (result.limitReached) {
+      Alert.alert('Hobby limit reached', 'Choose up to three hobbies.');
+      return;
+    }
+    setHobbies(result.items);
+  };
 
   const pickPhoto = async () => {
     const savedPhotoCount = profile?.photos?.length || (profile?.photoUrl ? 1 : 0);
@@ -72,7 +86,6 @@ export default function OnboardingScreen() {
     });
     if (!result.canceled) setSelectedPhotos((current) => [...current, result.assets[0]]);
   };
-
   const finish = async () => {
     const age = getAge(birthday);
     if (!displayName.trim() || !/^\d{4}-\d{2}-\d{2}$/.test(birthday) || age < 18 || interests.length < 3) {
@@ -81,6 +94,10 @@ export default function OnboardingScreen() {
     }
     if (hobbies.length < 1) {
       Alert.alert('Choose a hobby', 'Pick at least one hobby so people can get to know you.');
+      return;
+    }
+    if (interests.length > 3 || hobbies.length > 3) {
+      Alert.alert('Reduce your selections', 'Choose up to three things you love and three hobbies.');
       return;
     }
     if (!selectedPhotos.length && !profile?.profile_photo && !profile?.photoUrl && !profile?.photos?.length) {
@@ -175,9 +192,31 @@ export default function OnboardingScreen() {
         Alert.alert('Choose a hobby', 'Pick at least one hobby.');
         return;
       }
+      if (interests.length > 3 || hobbies.length > 3) {
+        Alert.alert('Reduce your selections', 'Choose up to three things you love and three hobbies.');
+        return;
+      }
     }
     if (step < 4) setStep((value) => value + 1);
     else setPreviewOpen(true);
+  };
+
+  const goBack = async () => {
+    if (busy) return;
+    if (step > 1) {
+      setStep((value) => value - 1);
+      return;
+    }
+
+    setBusy(true);
+    try {
+      await signOut();
+      router.replace('/(auth)/login');
+    } catch (requestError) {
+      Alert.alert('Could not return to Login', requestError.message || 'Please try again.');
+    } finally {
+      setBusy(false);
+    }
   };
 
   const stepMeta = {
@@ -230,11 +269,11 @@ export default function OnboardingScreen() {
     <View style={styles.screen}>
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
         <View style={styles.headerRow}>
-          <Pressable onPress={() => step === 1 ? router.back() : setStep((value) => value - 1)} style={styles.backButton} accessibilityLabel="Go back">
+          <Pressable onPress={goBack} disabled={busy} style={styles.backButton} accessibilityLabel="Go back">
             <Ionicons name="chevron-back" size={23} color="#1F1216" />
           </Pressable>
           <DateMateBrandHeader size={25} />
-          <Pressable onPress={() => setStep(4)} style={styles.skipButton}><Text style={styles.skipText}>Skip</Text></Pressable>
+          <View style={styles.headerSpacer} />
         </View>
         <Text style={styles.stepText}>STEP {step} OF 4</Text>
         <View style={styles.progressRow}>
@@ -292,14 +331,14 @@ export default function OnboardingScreen() {
             <View style={styles.intentionTitleRow}><Ionicons name={item.icon} size={16} color={intention === item.value ? '#FFF' : '#A62C4B'} /><Text style={[styles.intentionText, intention === item.value && styles.intentionTextActive]}>{item.value}</Text></View>
             <Text style={[styles.intentionDescription, intention === item.value && styles.intentionTextActive]}>{item.description}</Text>
           </Pressable>)}</View>
-          <View style={styles.sectionLabelRow}><Text style={styles.label}>A few things you love</Text><Text style={styles.countBadge}>{interests.length} of 3+ chosen</Text></View>
+          <View style={styles.sectionLabelRow}><Text style={styles.label}>A few things you love</Text><Text style={styles.countBadge}>{interests.length} of 3 chosen</Text></View>
           <View style={styles.chips}>{interestOptions.map((item) => {
             const active = interests.includes(item);
             return <Pressable key={item} onPress={() => toggleInterest(item)} style={[styles.chip, active && styles.chipActive]}>
               <Text style={[styles.chipText, active && styles.chipTextActive]}>{active ? '✓ ' : ''}{item}</Text>
             </Pressable>;
           })}</View>
-          <View style={styles.sectionLabelRow}><Text style={styles.label}>Hobbies</Text><Text style={styles.countBadge}>{hobbies.length} chosen</Text></View>
+          <View style={styles.sectionLabelRow}><Text style={styles.label}>Hobbies</Text><Text style={styles.countBadge}>{hobbies.length} of 3 chosen</Text></View>
           <View style={styles.chips}>{hobbyOptions.map((item) => {
             const active = hobbies.includes(item);
             return <Pressable key={item} onPress={() => toggleHobby(item)} style={[styles.chip, active && styles.chipActive]}>
@@ -431,9 +470,8 @@ const styles = StyleSheet.create({
   content: { paddingHorizontal: 18, paddingTop: 10, paddingBottom: 18 },
   headerRow: { height: 42, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 1 },
   backButton: { width: 40, height: 40, borderRadius: 20, backgroundColor: '#FFF', alignItems: 'center', justifyContent: 'center' },
-  skipButton: { minWidth: 48, minHeight: 40, alignItems: 'flex-end', justifyContent: 'center' },
+  headerSpacer: { width: 40 },
   stepText: { color: '#FF2465', fontSize: 11, fontWeight: '800', letterSpacing: 1, textTransform: 'uppercase', marginBottom: 6 },
-  skipText: { color: '#7A6269', fontSize: 13, fontWeight: '700' },
   progressRow: { flexDirection: 'row', gap: 6, marginBottom: 14 },
   progressTrack: { flex: 1, height: 5, borderRadius: 3, backgroundColor: '#FFE3EC' },
   progressActive: { backgroundColor: '#FF2465' },

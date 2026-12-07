@@ -25,7 +25,7 @@ export function normalizeIncomingLike(like, profile) {
   return { ...normalizeProfile(profile), id: senderId, likedAt: like.created_at || null };
 }
 
-export function normalizeMatch(match, profile, matchedUserId, conversationId) {
+export function normalizeMatch(match, profile, matchedUserId, conversationId, hasMessages = false) {
   const matchId = normalizeId(match?.id);
   const normalizedMatchedUserId = normalizeId(matchedUserId);
   const userOne = normalizeId(match?.user_one);
@@ -42,6 +42,7 @@ export function normalizeMatch(match, profile, matchedUserId, conversationId) {
     matchId,
     matchedUserId: normalizedMatchedUserId,
     conversationId: normalizeId(conversationId),
+    hasMessages: Boolean(hasMessages),
     createdAt: match.created_at || null,
   };
 }

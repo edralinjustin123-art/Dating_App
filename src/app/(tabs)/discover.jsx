@@ -209,7 +209,6 @@ function SwipeCard({ profile, onSwipe, onOpen, height }) {
         pointerEvents="none"
       />
       {profile.location ? <View style={[styles.locationBadge, brightPhoto && styles.locationBadgeBright]}>
-        <Ionicons name="location-outline" size={11} color={brightPhoto ? '#1F1216' : '#FFF'} />
         <Text numberOfLines={1} style={[styles.locationBadgeText, brightPhoto && styles.locationBadgeTextBright]}>{profile.location}</Text>
       </View> : null}
       {availablePhotoSources.length > 1 && <View style={styles.photoProgress} pointerEvents="none">
@@ -476,7 +475,10 @@ export default function DiscoverScreen() {
     <View style={styles.page}>
     <View style={styles.discoverHeader}>
       <DateMateBrandHeader size={30} />
-      <Pressable style={styles.headerFilter} onPress={showFilters} accessibilityLabel="Open discovery filters"><Ionicons name="options-outline" size={21} color="#161B26" /></Pressable>
+      <View style={styles.headerActions}>
+        <Pressable style={styles.headerNotification} onPress={() => router.push('/notifications')} accessibilityLabel="Notifications"><Ionicons name="notifications-outline" size={20} color="#161B26" /></Pressable>
+        <Pressable style={styles.headerFilter} onPress={showFilters} accessibilityLabel="Open discovery filters"><Ionicons name="options-outline" size={21} color="#161B26" /></Pressable>
+      </View>
     </View>
     {topPicks.length > 0 && <View style={styles.topPicksSection}>
       <View style={styles.topPicksHeading}><Text style={styles.topPicksTitle}>Daily Top Picks</Text><Text style={styles.topPicksSubtitle}>A few profiles to start with</Text></View>
@@ -492,11 +494,6 @@ export default function DiscoverScreen() {
         })}
       </ScrollView>
     </View>}
-      <ScrollView style={styles.filterScroll} horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterChips}>
-        <Pressable style={styles.filterChip} onPress={showFilters}><Ionicons name="location-outline" size={18} color="#A62C4B" /><Text numberOfLines={1} style={styles.filterChipText}>{filters.location || 'Location'}</Text></Pressable>
-        <Pressable style={styles.filterChip} onPress={showFilters}><Ionicons name="options-outline" size={18} color="#A62C4B" /><Text numberOfLines={1} style={styles.filterChipText}>{filters.minAge}–{filters.maxAge}</Text></Pressable>
-        <Pressable style={styles.filterChip} onPress={showFilters}><Ionicons name="heart-outline" size={18} color="#A62C4B" /><Text numberOfLines={1} style={styles.filterChipText}>{filters.intention || 'Intentions'}</Text></Pressable>
-      </ScrollView>
       <View style={styles.cardWrap}>
         {loading ? <View style={styles.empty}><ActivityIndicator color="#E83E67" /></View>
           : error ? <EmptyState icon="cloud-offline-outline" title="Discover unavailable" message={error} actionLabel="Try again" onAction={load} busy={loading} />
@@ -523,7 +520,7 @@ export default function DiscoverScreen() {
                 : <EmptyState icon="cloud-offline-outline" title="Connect Supabase" message="Add Supabase keys to .env." />}
       </View>
       <View style={styles.actions}>
-        <Pressable style={styles.undo} onPress={undo} accessibilityLabel="Undo last pass"><Ionicons name="arrow-undo" size={23} color="#C49439" /></Pressable>
+        <Pressable style={styles.undo} onPress={undo} accessibilityLabel="Undo last decision"><Ionicons name="arrow-undo" size={23} color="#C49439" /></Pressable>
         <Pressable style={styles.pass} disabled={!current || busy} onPress={() => swipe('pass')} accessibilityLabel="Pass"><Ionicons name="close" size={34} color="#817B83" /></Pressable>
         <Pressable style={styles.like} disabled={!current || busy} onPress={() => swipe('like')} accessibilityLabel="Like"><Ionicons name="heart" size={33} color="#FFF" /></Pressable>
       </View>
@@ -605,6 +602,8 @@ const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: '#FAF6F6' },
   page: { flex: 1, paddingHorizontal: 18, paddingTop: 8, paddingBottom: 7 },
   discoverHeader: { minHeight: 46, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 5 },
+  headerActions: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  headerNotification: { ...CardSurface, width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
   headerFilter: { ...CardSurface, width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
   topPicksSection: { marginBottom: 4 },
   topPicksHeading: { flexDirection: 'row', alignItems: 'baseline', gap: 8, marginBottom: 7 },
@@ -618,10 +617,6 @@ const styles = StyleSheet.create({
   topPickCopy: { flex: 1 },
   topPickName: { color: '#161B26', fontSize: 11, fontWeight: '800' },
   topPickHint: { color: '#FF2465', fontSize: 10, fontWeight: '700', marginTop: 2 },
-  filterScroll: { height: 48, flexGrow: 0 },
-  filterChips: { alignItems: 'center', gap: 8 },
-  filterChip: { height: 42, flexDirection: 'row', alignItems: 'center', gap: 7, paddingHorizontal: 12, borderRadius: 999, backgroundColor: '#F7DCE2' },
-  filterChipText: { maxWidth: 125, color: '#8A1F3B', fontSize: 13, fontWeight: '700' },
   cardWrap: { flex: 1, minHeight: 300, justifyContent: 'center' },
   card: { ...CardSurface, width: '100%', borderRadius: 25, overflow: 'hidden', backgroundColor: '#F7DCE2' },
   cardTap: { flex: 1, position: 'relative' },

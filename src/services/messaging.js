@@ -97,17 +97,16 @@ export async function getMessages(conversationId) {
   });
 }
 
-export async function sendMessage(conversationId, content, imageUrl = null) {
+export async function sendMessage(conversationId, content) {
   const id = normalizeId(conversationId);
   if (!id) throw new Error('A valid conversation is required.');
   const client = requireSupabase();
   const userId = await getUserId(client);
-  if (!content?.trim() && !imageUrl) throw new Error('Write a message or attach a photo first.');
+  if (!content?.trim()) throw new Error('Write a message first.');
   const { data, error } = await client.from('messages').insert({
     conversation_id: id,
     sender_id: userId,
-    content: content?.trim() || null,
-    image_url: imageUrl,
+    content: content.trim(),
   }).select('id, conversation_id, match_id, sender_id, content, image_url, read_at, created_at').single();
   if (error) throw error;
   const message = normalizeMessage(data, userId, id);
@@ -121,25 +120,6 @@ export async function markConversationRead(conversationId) {
   const client = requireSupabase();
   const { error } = await client.rpc('mark_conversation_read', { p_conversation_id: id });
   if (error) throw error;
-}
-
-export async function uploadChatImage(matchId, asset) {
-  const id = normalizeId(matchId);
-  if (!id) throw new Error('An active match is required.');
-  const client = requireSupabase();
-  const userId = await getUserId(client);
-  const contentType = asset.mimeType || 'image/jpeg';
-  const extension = contentType.split('/')[1]?.replace('jpeg', 'jpg') || 'jpg';
-  const path = `${id}/${userId}/${Date.now()}-${Math.random().toString(36).slice(2)}.${extension}`;
-  const response = await fetch(asset.uri);
-  if (!response.ok) throw new Error('Could not read the selected image.');
-  const imageBytes = await response.arrayBuffer();
-  const { data, error } = await client.storage.from('chat-photos').upload(path, imageBytes, {
-    contentType,
-    upsert: false,
-  });
-  if (error) throw error;
-  return data.path;
 }
 
 export async function getChatImageUrl(path) {

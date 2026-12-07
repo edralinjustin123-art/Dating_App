@@ -21,13 +21,15 @@ export default function LikesScreen() {
   const [activeTab, setActiveTab] = useState('received');
   const [loading, setLoading] = useState(true);
   const [actingId, setActingId] = useState(null);
+  const [openedChatIds, setOpenedChatIds] = useState(() => new Set());
   const [error, setError] = useState('');
 
   const load = useCallback(async () => {
     try {
       const [likeResult, matchResult] = await Promise.all([api.getLikes(), api.getMatches()]);
-      setLikes((Array.isArray(likeResult?.likes) ? likeResult.likes : [])
-        .filter((person) => normalizeId(person?.id)));
+      const nextLikes = (Array.isArray(likeResult?.likes) ? likeResult.likes : [])
+        .filter((person) => normalizeId(person?.id));
+      setLikes(nextLikes);
       setMatches((Array.isArray(matchResult?.matches) ? matchResult.matches : [])
         .filter((item) => normalizeId(item?.id) && normalizeId(item?.matchedUserId)));
       setError('');
@@ -45,7 +47,7 @@ export default function LikesScreen() {
     setActingId(person.id);
     try {
       const result = await api.swipe(person.id, 'like');
-      setLikes((items) => items.filter((item) => item.id !== person.id));
+      setLikes((current) => current.filter((item) => item.id !== person.id));
       if (result.match) {
         const matchId = normalizeId(result.match.id);
         const conversationId = normalizeId(result.match.conversationId);
@@ -62,8 +64,6 @@ export default function LikesScreen() {
           myName: ownProfile?.display_name || '',
           myPhoto: ownProfile?.photoUrl || '',
         } });
-      } else {
-        await load();
       }
     } catch (requestError) {
       Alert.alert('Could not save your like', requestError.message);
@@ -74,20 +74,23 @@ export default function LikesScreen() {
 
   const openChat = (item) => {
     const conversationId = normalizeId(item?.conversationId);
-    if (!conversationId) return;
+    const matchId = normalizeId(item?.matchId || item?.id);
+    const matchedUserId = normalizeId(item?.matchedUserId);
+    if (!conversationId || !matchId || !matchedUserId) return;
+    setOpenedChatIds((items) => new Set(items).add(item.id));
     router.push({
-      pathname: '/chat/[id]',
+      pathname: '/messages/[matchId]',
       params: {
-        id: conversationId,
-        matchId: normalizeId(item.matchId || item.id) || '',
-        userId: normalizeId(item.matchedUserId) || '',
+        matchId,
+        conversationId,
+        userId: matchedUserId,
         name: item.name || '',
         photo: item.photoUrl || '',
       },
     });
   };
 
-  return <SafeAreaView style={styles.safe} edges={['top']}>
+  return <SafeAreaView style={styles.safe} edges={[]}>
     <ScrollView contentContainerStyle={styles.content}>
       <ScreenHeader title="Likes" rightIcon="notifications-outline" rightLabel="Notifications" onRightPress={() => router.push('/notifications')} showBrand={false} variant="tab" />
       {loading
@@ -118,14 +121,16 @@ export default function LikesScreen() {
               : <View style={styles.infoCard}><Ionicons name="heart-outline" size={21} color="#B83A64" /><Text style={styles.infoText}>A little love is on its way.</Text></View>)}
             {activeTab === 'matches' && (matches.length
               ? <View style={styles.grid}>{matches.map((item) => <View key={item.id} style={styles.personCard}>
-                <Pressable style={styles.photoCard} onPress={() => router.push({ pathname: '/profile/[id]', params: { id: item.matchedUserId } })} accessibilityLabel={`View ${item.name}'s profile`}>
+                <Pressable style={styles.photoCard} onPress={() => openChat(item)} accessibilityLabel={`Open chat with ${item.name}`}>
                   {item.photoUrl ? <Image source={{ uri: item.photoUrl }} style={styles.personPhoto} /> : <View style={styles.photoPlaceholder}><Ionicons name="person" size={42} color="#C88B9A" /></View>}
                   <LinearGradient colors={['transparent', 'rgba(31,18,22,0.86)']} style={styles.photoShade} />
                   <View style={styles.personInfo}><Text numberOfLines={1} style={styles.personName}>{item.name}{item.age ? `, ${item.age}` : ''}</Text><Text numberOfLines={1} style={styles.personLocation}>Matched</Text></View>
                 </Pressable>
-                <Pressable disabled={!normalizeId(item.conversationId)} onPress={() => openChat(item)} style={[styles.likeBack, !normalizeId(item.conversationId) && styles.disabledAction]} accessibilityLabel={`Message ${item.name}`}>
-                  <Ionicons name="chatbubble-ellipses" size={15} color="#FFF" /><Text style={styles.likeBackText}>Say hi</Text>
-                </Pressable>
+                {!item.hasMessages && !openedChatIds.has(item.id) && normalizeId(item.conversationId)
+                  ? <Pressable onPress={() => openChat(item)} style={styles.likeBack} accessibilityLabel={`Start a chat with ${item.name}`}>
+                    <Ionicons name="chatbubble-ellipses" size={15} color="#FFF" /><Text style={styles.likeBackText}>Say hi</Text>
+                  </Pressable>
+                  : null}
               </View>)}</View>
               : <EmptyState icon="sparkles-outline" title="Your next hello is waiting" message="Match with someone you like." actionLabel="Discover people" onAction={() => router.push('/(tabs)/discover')} />)}
           </>}
@@ -152,7 +157,6 @@ const styles = StyleSheet.create({
   personName: { color: '#FFF', fontSize: 14, fontWeight: '800' },
   personLocation: { color: '#F7DCE2', fontSize: 12, fontWeight: '600', marginTop: 4 },
   likeBack: { minHeight: 44, borderRadius: 999, marginTop: 9, backgroundColor: '#A62C4B', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingHorizontal: 14 },
-  disabledAction: { opacity: 0.5 },
   likeBackText: { color: '#FFF', fontSize: 13, fontWeight: '700' },
   infoCard: { ...CardSurface, flexDirection: 'row', alignItems: 'center', gap: 13, padding: 22, borderRadius: 24 },
   infoText: { color: '#7A6269', fontSize: 16, flex: 1 },

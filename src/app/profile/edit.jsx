@@ -6,36 +6,43 @@ import { DateMateText as Text, DateMateTextInput as TextInput } from '../../comp
 import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAuth } from '../../hooks/use-auth';
 import { getAge } from '../../lib/profile-utils';
 import { deleteProfilePhoto, getMyProfile, saveMyProfile, uploadProfilePhoto } from '../../services/profiles';
+import { withTimeout } from '../../services/storage';
 import { PROFILE_PROMPT_OPTIONS } from '../../constants/profilePrompts';
 import { CardSurface } from '../../constants/theme';
 import EmptyState from '../../components/ui/EmptyState';
 import PrimaryButton from '../../components/ui/PrimaryButton';
+import { toggleLimitedSelection } from '../../lib/profile-selections.mjs';
 
 const interestOptions = ['Coffee', 'Travel', 'Music', 'Food', 'Art', 'Hiking', 'Books', 'Movies', 'Fitness', 'Dogs', 'Cooking', 'Nature', 'Gaming', 'Photography', 'Design', 'Matcha'];
 const interestCategories = [
-  { title: 'Food & Drink', items: ['Coffee', 'Matcha', 'Food', 'Cooking', 'Baking'] },
-  { title: 'Outdoors & Active', items: ['Travel', 'Running', 'Hiking', 'Fitness', 'Cycling', 'Camping', 'Yoga', 'Pickleball', 'Gardening'] },
-  { title: 'Arts & Culture', items: ['Music', 'Art', 'Books', 'Movies', 'Photography', 'Design', 'Live music', 'Painting'] },
-  { title: 'Social & Hobbies', items: ['Board games', 'Dogs', 'Gaming', 'Volunteering', 'Dancing', 'Learning languages', 'Nature'] },
+  { title: 'Food & Drink', items: ['Coffee', 'Matcha', 'Food', 'Cooking'] },
+  { title: 'Outdoors & Active', items: ['Travel', 'Hiking', 'Fitness', 'Nature'] },
+  { title: 'Arts & Culture', items: ['Music', 'Art', 'Books', 'Movies', 'Photography', 'Design'] },
+  { title: 'Social', items: ['Dogs', 'Gaming'] },
 ];
+const hobbyOptions = ['Running', 'Board games', 'Baking', 'Live music', 'Gardening', 'Volunteering', 'Cycling', 'Painting', 'Yoga', 'Camping', 'Pickleball', 'Dancing', 'Learning languages'];
 const intentionOptions = ['Long-term relationship', 'Life partner', 'Something casual', 'New friends'];
 const MAX_PHOTOS = 3;
-const MAX_INTERESTS = 8;
+const MAX_INTERESTS = 3;
+const MAX_HOBBIES = 3;
 const emptyProfile = { display_name: '', username: '', birthday: '', gender: '', location: '', bio: '', intention: '', profile_prompt_question: '', profile_prompt_answer: '', interests: [], hobbies: [], photos: [] };
 
 export default function EditProfileScreen() {
+  const insets = useSafeAreaInsets();
   const { refreshProfile } = useAuth();
   const [profile, setProfile] = useState(emptyProfile);
   const [loading, setLoading] = useState(true);
-  const [busy, setBusy] = useState(false);
+  const [isSaving, setIsSaving] = useState(false);
+  const [isUploading, setIsUploading] = useState(false);
+  const [isRemoving, setIsRemoving] = useState(false);
+  const [pendingPhoto, setPendingPhoto] = useState(null);
   const [error, setError] = useState('');
   const [saveError, setSaveError] = useState('');
-  const [showPromptOptions, setShowPromptOptions] = useState(false);
-  const [showInterestOptions, setShowInterestOptions] = useState(false);
+  const [activeSheet, setActiveSheet] = useState(null);
   const [editingPreference, setEditingPreference] = useState(null);
   const photoUploadInProgress = useRef(false);
   const primaryPhotoPath = profile.profile_photo || profile.profilePhotoPath;
@@ -48,12 +55,13 @@ export default function EditProfileScreen() {
     ...savedPhotos
       .filter((photo) => photo.photoUrl && photo.path !== primaryPhotoPath && photo.photoUrl !== primaryPhotoUrl)
       .map((photo) => ({ ...photo, isMain: false })),
+    ...(pendingPhoto ? [pendingPhoto] : []),
   ].slice(0, MAX_PHOTOS);
 
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const current = await getMyProfile();
+      const current = await withTimeout(getMyProfile(), 'Profile load');
       setProfile({
         ...emptyProfile,
         ...current,
@@ -81,28 +89,25 @@ export default function EditProfileScreen() {
   useEffect(() => { Promise.resolve().then(load); }, [load]);
   const setField = (key, value) => setProfile((current) => ({ ...current, [key]: value }));
 
-  const selectedTags = [...new Set([...profile.interests, ...profile.hobbies])];
   const isTagSelected = (tag) => profile.interests.includes(tag) || profile.hobbies.includes(tag);
   const toggleTag = (tag) => {
     const field = interestOptions.includes(tag) ? 'interests' : 'hobbies';
-    const selected = profile[field].includes(tag);
-    if (!selected && selectedTags.length >= MAX_INTERESTS) {
-      Alert.alert('Interest limit reached', `Choose up to ${MAX_INTERESTS} interests and hobbies.`);
+    const limit = field === 'interests' ? MAX_INTERESTS : MAX_HOBBIES;
+    const result = toggleLimitedSelection(profile[field], tag, limit);
+    if (result.limitReached) {
+      Alert.alert(field === 'interests' ? 'Interest limit reached' : 'Hobby limit reached', `Choose up to ${limit} ${field === 'interests' ? 'things you love' : 'hobbies'}.`);
       return;
     }
-    setField(field, selected
-      ? profile[field].filter((item) => item !== tag)
-      : [...profile[field], tag]);
+    setField(field, result.items);
   };
 
   const pickPhoto = async () => {
-    if (photoUploadInProgress.current) return;
+    if (photoUploadInProgress.current || isSaving || isRemoving) return;
     if (photoItems.length >= MAX_PHOTOS) {
       Alert.alert('Photo limit reached', `You can add up to ${MAX_PHOTOS} profile photos.`);
       return;
     }
     photoUploadInProgress.current = true;
-    setBusy(true);
     try {
       const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
       if (!permission.granted) {
@@ -117,31 +122,75 @@ export default function EditProfileScreen() {
         base64: true,
       });
       if (result.canceled || !result.assets?.[0]) return;
-      await uploadProfilePhoto(result.assets[0]);
-      await load();
-      await refreshProfile();
+      const asset = result.assets[0];
+      setPendingPhoto({ id: `uploading-${Date.now()}`, path: null, photoUrl: asset.uri, isUploading: true });
+      setIsUploading(true);
+      const uploaded = await withTimeout(uploadProfilePhoto(asset, photoItems.length), 'Photo upload');
+      setProfile((current) => {
+        const photos = (current.photos || []).map((photo) => typeof photo === 'string'
+          ? { id: photo, path: photo, photoUrl: /^https?:\/\//i.test(photo) ? photo : null }
+          : photo);
+        const primaryPath = current.profile_photo || current.profilePhotoPath || photos[0]?.path || uploaded.path;
+        const nextPhotos = photos.some((photo) => photo.path === uploaded.path)
+          ? photos
+          : [...photos, { id: uploaded.path, path: uploaded.path, photoUrl: uploaded.photoUrl }];
+        const nextPrimaryUrl = nextPhotos.find((photo) => photo.path === primaryPath)?.photoUrl
+          || (primaryPath === uploaded.path ? uploaded.photoUrl : current.photoUrl);
+        return {
+          ...current,
+          profile_photo: primaryPath,
+          profilePhotoPath: primaryPath,
+          photoUrl: nextPrimaryUrl,
+          photos: nextPhotos,
+        };
+      });
     } catch (requestError) {
-      Alert.alert('Photo not uploaded', requestError.message);
+      Alert.alert('Photo not uploaded', requestError.message || 'Check your connection and try again.');
     } finally {
       photoUploadInProgress.current = false;
-      setBusy(false);
+      setPendingPhoto(null);
+      setIsUploading(false);
     }
   };
 
   const removePhoto = async (path) => {
-    setBusy(true);
+    if (isUploading || isSaving || isRemoving) return;
+    const previousProfile = profile;
+    const remainingPhotos = savedPhotos.filter((photo) => photo.path !== path);
+    const nextPrimaryPath = path === primaryPhotoPath
+      ? remainingPhotos[0]?.path || null
+      : primaryPhotoPath;
+    const nextPrimaryUrl = remainingPhotos.find((photo) => photo.path === nextPrimaryPath)?.photoUrl || null;
+    setProfile((current) => ({
+      ...current,
+      profile_photo: nextPrimaryPath,
+      profilePhotoPath: nextPrimaryPath,
+      photoUrl: nextPrimaryUrl,
+      photos: remainingPhotos,
+    }));
+    setIsRemoving(true);
     try {
       await deleteProfilePhoto(path);
-      await load();
-      await refreshProfile();
     } catch (requestError) {
+      setProfile((current) => ({
+        ...current,
+        profile_photo: previousProfile.profile_photo,
+        profilePhotoPath: previousProfile.profilePhotoPath,
+        photoUrl: previousProfile.photoUrl,
+        photos: previousProfile.photos,
+      }));
       Alert.alert('Photo not removed', requestError.message);
     } finally {
-      setBusy(false);
+      setIsRemoving(false);
     }
   };
 
   const save = async () => {
+    if (isSaving) return;
+    if (isUploading || isRemoving) {
+      Alert.alert('Please wait', 'Finish the photo update before saving your profile.');
+      return;
+    }
     setSaveError('');
     const age = getAge(profile.birthday);
     if (!profile.display_name.trim()) {
@@ -160,52 +209,70 @@ export default function EditProfileScreen() {
       Alert.alert('Choose a few interests', 'Select at least three interests so people can get to know you.');
       return;
     }
-    if (selectedTags.length > MAX_INTERESTS) {
-      Alert.alert('Reduce your selections', `Choose up to ${MAX_INTERESTS} interests and hobbies before saving.`);
+    if (profile.interests.length > MAX_INTERESTS || profile.hobbies.length > MAX_HOBBIES) {
+      Alert.alert('Reduce your selections', 'Choose up to three things you love and three hobbies before saving.');
       return;
     }
     if (Boolean(profile.profile_prompt_question.trim()) !== Boolean(profile.profile_prompt_answer.trim())) {
-      Alert.alert('Finish your prompt', 'Choose a prompt and add an answer, or leave both blank.');
+      setActiveSheet('prompt');
       return;
     }
     if (profile.profile_prompt_answer.length > 250) {
       Alert.alert('Shorten your prompt', 'Keep your prompt answer to 250 characters or fewer.');
       return;
     }
-    setBusy(true);
+    const cleanPhotosArray = [...new Set([
+      profile.profile_photo || profile.profilePhotoPath,
+      ...(profile.photos || []).map((photo) => typeof photo === 'string' ? photo : photo?.path),
+    ].filter((path) => typeof path === 'string' && path.trim()))].slice(0, MAX_PHOTOS);
+    let saved = false;
+    setIsSaving(true);
     try {
-      await saveMyProfile({
-        display_name: profile.display_name.trim(),
-        username: profile.username.trim(),
-        birthday: profile.birthday,
-        gender: profile.gender.trim() || null,
-        location: profile.location.trim() || null,
-        bio: profile.bio.trim() || null,
-        intention: profile.intention || null,
-        profile_prompt_question: profile.profile_prompt_question.trim() || null,
-        profile_prompt_answer: profile.profile_prompt_answer.trim() || null,
-        interests: profile.interests,
-        hobbies: profile.hobbies,
-      });
-      await refreshProfile();
-      Alert.alert('Profile saved', 'Your changes are now on your profile.');
-      router.back();
+      await withTimeout((async () => {
+        await saveMyProfile({
+          display_name: profile.display_name.trim(),
+          username: profile.username.trim(),
+          birthday: profile.birthday,
+          gender: profile.gender.trim() || null,
+          location: profile.location.trim() || null,
+          bio: profile.bio.trim() || null,
+          intention: profile.intention || null,
+          profile_prompt_question: profile.profile_prompt_question.trim() || null,
+          profile_prompt_answer: profile.profile_prompt_answer.trim() || null,
+          interests: profile.interests,
+          hobbies: profile.hobbies,
+          photos: cleanPhotosArray,
+          profile_photo: cleanPhotosArray[0] ?? null,
+        });
+        await refreshProfile();
+      })(), 'Profile save');
+      saved = true;
     } catch (requestError) {
-      setSaveError(getProfileSaveErrorMessage(requestError));
+      const message = getProfileSaveErrorMessage(requestError);
+      setSaveError(message);
+      Alert.alert('Could not save profile', message);
     } finally {
-      setBusy(false);
+      setActiveSheet(null);
+      setIsSaving(false);
     }
+    if (saved) requestAnimationFrame(() => router.back());
   };
 
-  if (loading) return <ProfileEditSheet><View style={styles.center}><ActivityIndicator color="#E83E67" /></View></ProfileEditSheet>;
-  if (error) return <ProfileEditSheet><View style={styles.content}><EmptyState icon="cloud-offline-outline" title="Profile unavailable" message={error} actionLabel="Try again" onAction={load} busy={loading} /></View></ProfileEditSheet>;
+  const closeEditor = () => {
+    if (isSaving || isUploading || isRemoving) return;
+    setActiveSheet(null);
+    requestAnimationFrame(() => router.back());
+  };
+
+  if (loading) return <ProfileEditSheet onClose={closeEditor}><View style={styles.center}><ActivityIndicator color="#E83E67" /></View></ProfileEditSheet>;
+  if (error) return <ProfileEditSheet onClose={closeEditor}><View style={styles.content}><EmptyState icon="cloud-offline-outline" title="Profile unavailable" message={error} actionLabel="Try again" onAction={load} busy={loading} /></View></ProfileEditSheet>;
 
   const togglePreference = (key) => setEditingPreference((current) => current === key ? null : key);
 
-  return <ProfileEditSheet>
+  return <ProfileEditSheet onClose={closeEditor}>
     <View style={styles.screen}>
       <View style={styles.topBar}>
-        <Pressable onPress={() => router.back()} style={styles.topAction}><Text style={styles.cancelText}>Cancel</Text></Pressable>
+        <Pressable onPress={closeEditor} style={styles.topAction} disabled={isSaving || isUploading || isRemoving}><Text style={styles.cancelText}>Cancel</Text></Pressable>
         <Text style={styles.screenTitle}>Edit Profile</Text>
         <View style={styles.topAction} />
       </View>
@@ -213,7 +280,7 @@ export default function EditProfileScreen() {
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
         <View style={styles.photoHeading}>
           <Text style={styles.sectionLabel}>PROFILE PHOTOS</Text>
-          <Text style={styles.photoHint}>Portrait 3:4 · Main photo first</Text>
+          <Text style={styles.photoHint}>Portrait 3:4 · Primary photo first</Text>
         </View>
         <View style={styles.photoGrid}>
           {Array.from({ length: MAX_PHOTOS }, (_, slotIndex) => {
@@ -221,16 +288,19 @@ export default function EditProfileScreen() {
             return photo
               ? <View key={photo.id} style={styles.photoTile}>
                 <Image source={{ uri: photo.photoUrl }} style={styles.galleryPhoto} />
-                {photo.isMain
-                  ? <View style={styles.mainBadge}><Text style={styles.mainBadgeText}>Main</Text></View>
+                {slotIndex === 0 && !photo.isUploading
+                  ? <View style={styles.mainBadge}><Text style={styles.mainBadgeText}>Primary</Text></View>
+                  : null}
+                {photo.isUploading
+                  ? <View style={styles.uploadingScrim}><ActivityIndicator size="small" color="#FFF" /></View>
                   : null}
                 {photo.path && !/^https?:\/\//i.test(photo.path)
-                  ? <Pressable onPress={() => removePhoto(photo.path)} style={styles.removePhoto} accessibilityLabel="Remove photo">
+                  ? <Pressable onPress={() => removePhoto(photo.path)} style={styles.removePhoto} disabled={isUploading || isSaving || isRemoving} accessibilityLabel="Remove photo">
                     <Ionicons name="close" size={16} color="#FFF" />
                   </Pressable>
                   : null}
               </View>
-              : <Pressable key={`empty-photo-${slotIndex}`} onPress={pickPhoto} style={styles.addPhoto} disabled={busy || photoItems.length >= MAX_PHOTOS} accessibilityLabel={`Add profile photo ${slotIndex + 1}`}>
+              : <Pressable key={`empty-photo-${slotIndex}`} onPress={pickPhoto} style={styles.addPhoto} disabled={isUploading || isSaving || isRemoving || photoItems.length >= MAX_PHOTOS} accessibilityLabel={`Add profile photo ${slotIndex + 1}`}>
                 <View style={styles.addPhotoIcon}><Ionicons name="add" size={21} color="#FFF" /></View>
                 <Text style={styles.addPhotoText}>Add Photo</Text>
               </Pressable>;
@@ -251,7 +321,7 @@ export default function EditProfileScreen() {
         </View>
 
         <View style={styles.formSection}>
-          <Pressable style={styles.promptHeading} onPress={() => setShowPromptOptions(true)}>
+          <Pressable style={styles.promptHeading} onPress={() => setActiveSheet('prompt')}>
             <Text numberOfLines={1} style={styles.sectionLabel}>
               {profile.profile_prompt_question ? `PROMPT 1 · ${profile.profile_prompt_question}` : 'PROFILE PROMPT'}
             </Text>
@@ -262,19 +332,36 @@ export default function EditProfileScreen() {
 
         <View style={styles.formSection}>
           <View style={styles.interestsHeading}>
-            <Text style={styles.sectionLabel}>INTERESTS</Text>
-            <Text style={styles.photoHint}>{selectedTags.length} / {MAX_INTERESTS} selected</Text>
+            <Text style={styles.sectionLabel}>A FEW THINGS YOU LOVE</Text>
+            <Text style={styles.photoHint}>{profile.interests.length} / {MAX_INTERESTS} selected</Text>
           </View>
           <View style={styles.chips}>
-            {selectedTags.map((tag) => <Pressable key={tag} onPress={() => toggleTag(tag)} style={styles.selectedInterest}>
+            {profile.interests.map((tag) => <Pressable key={tag} onPress={() => toggleTag(tag)} style={styles.selectedInterest}>
               <Ionicons name="checkmark" size={14} color="#FFF" />
               <Text style={styles.selectedInterestText}>{tag}</Text>
             </Pressable>)}
-            <Pressable onPress={() => setShowInterestOptions(true)} style={styles.manageInterests}>
-              <Ionicons name="add" size={14} color="#302A32" />
-              <Text style={styles.manageInterestsText}>Manage Interests ({selectedTags.length}/{MAX_INTERESTS})</Text>
-            </Pressable>
           </View>
+          <Pressable onPress={() => setActiveSheet('interests')} style={styles.manageInterests}>
+            <Ionicons name="add" size={14} color="#302A32" />
+            <Text style={styles.manageInterestsText}>Manage things you love</Text>
+          </Pressable>
+        </View>
+
+        <View style={styles.formSection}>
+          <View style={styles.interestsHeading}>
+            <Text style={styles.sectionLabel}>HOBBIES</Text>
+            <Text style={styles.photoHint}>{profile.hobbies.length} / {MAX_HOBBIES} selected</Text>
+          </View>
+          <View style={styles.chips}>
+            {profile.hobbies.map((tag) => <Pressable key={tag} onPress={() => toggleTag(tag)} style={styles.selectedInterest}>
+              <Ionicons name="checkmark" size={14} color="#FFF" />
+              <Text style={styles.selectedInterestText}>{tag}</Text>
+            </Pressable>)}
+          </View>
+          <Pressable onPress={() => setActiveSheet('interests')} style={styles.manageInterests}>
+            <Ionicons name="add" size={14} color="#302A32" />
+            <Text style={styles.manageInterestsText}>Manage hobbies</Text>
+          </Pressable>
         </View>
 
         <View style={styles.preferences}>
@@ -293,23 +380,30 @@ export default function EditProfileScreen() {
           {editingPreference === 'location' && <TextInput value={profile.location || ''} onChangeText={(value) => setField('location', value)} placeholder="City or neighborhood" placeholderTextColor="#9B8D93" style={styles.preferenceInput} />}
         </View>
       </ScrollView>
-      <View style={styles.footer}>
-        <PrimaryButton title="Save Changes" loading={busy} onPress={save} style={styles.save} />
+      <View pointerEvents="auto" style={[styles.footer, { paddingBottom: Math.max(10, insets.bottom) }]}>
+        <PrimaryButton title="Save Changes" loading={isSaving} onPress={save} style={styles.save} />
       </View>
-      {showPromptOptions && <View style={styles.sheetOverlay}>
-        <Pressable style={styles.sheetScrim} onPress={() => setShowPromptOptions(false)} accessibilityLabel="Close prompt picker" />
-        <View style={styles.promptSheet}>
+      {activeSheet !== null && <View style={styles.sheetOverlay}>
+        <Pressable style={styles.sheetScrim} onPress={() => setActiveSheet(null)} accessibilityLabel="Close prompt picker" />
+        {activeSheet === 'prompt' && <View style={styles.promptSheet}>
           <View style={styles.sheetHandle} />
           <View style={styles.sheetHeading}>
-            <Text style={styles.sheetTitle}>Choose a Prompt</Text>
-            <Pressable onPress={() => setShowPromptOptions(false)} style={styles.sheetDone}>
+            <View>
+              <Text style={styles.sheetTitle}>Choose a Prompt</Text>
+              <Text style={styles.sheetSubtitle}>
+                {profile.profile_prompt_question
+                  ? 'Add an answer, or remove this prompt before saving.'
+                  : 'Choose a prompt for the answer you entered.'}
+              </Text>
+            </View>
+            <Pressable onPress={() => setActiveSheet(null)} style={styles.sheetDone}>
               <Text style={styles.sheetDoneText}>Close</Text>
             </Pressable>
           </View>
           <ScrollView showsVerticalScrollIndicator={false}>
             {PROFILE_PROMPT_OPTIONS.map((item) => <Pressable key={item} onPress={() => {
               setField('profile_prompt_question', item);
-              setShowPromptOptions(false);
+              setActiveSheet(null);
             }} style={styles.sheetOption}>
               <Text style={[styles.sheetOptionText, item === profile.profile_prompt_question && styles.sheetOptionSelected]}>{item}</Text>
               {item === profile.profile_prompt_question ? <Ionicons name="checkmark" size={18} color="#FF2465" /> : null}
@@ -317,24 +411,21 @@ export default function EditProfileScreen() {
             <Pressable onPress={() => {
               setField('profile_prompt_question', '');
               setField('profile_prompt_answer', '');
-              setShowPromptOptions(false);
+              setActiveSheet(null);
             }} style={styles.sheetOption}>
               <Text style={styles.sheetOptionText}>Remove prompt</Text>
               <Ionicons name="trash-outline" size={16} color="#8C747B" />
             </Pressable>
           </ScrollView>
-        </View>
-      </View>}
-      {showInterestOptions && <View style={styles.sheetOverlay}>
-        <Pressable style={styles.sheetScrim} onPress={() => setShowInterestOptions(false)} accessibilityLabel="Close interests picker" />
-        <View style={[styles.promptSheet, styles.interestSheet]}>
+        </View>}
+        {activeSheet === 'interests' && <View style={[styles.promptSheet, styles.interestSheet]}>
           <View style={styles.sheetHandle} />
           <View style={styles.sheetHeading}>
             <View>
               <Text style={styles.sheetTitle}>Manage Interests</Text>
-              <Text style={styles.sheetSubtitle}>Selected {selectedTags.length} of {MAX_INTERESTS}</Text>
+              <Text style={styles.sheetSubtitle}>Choose up to 3 things you love and 3 hobbies</Text>
             </View>
-            <Pressable onPress={() => setShowInterestOptions(false)} style={styles.sheetDone}>
+            <Pressable onPress={() => setActiveSheet(null)} style={styles.sheetDone}>
               <Text style={styles.sheetDoneText}>Done</Text>
             </Pressable>
           </View>
@@ -351,17 +442,29 @@ export default function EditProfileScreen() {
                 })}
               </View>
             </View>)}
+            <View style={styles.interestCategory}>
+              <Text style={styles.categoryTitle}>Hobbies</Text>
+              <View style={styles.categoryTags}>
+                {hobbyOptions.map((tag) => {
+                  const selected = isTagSelected(tag);
+                  return <Pressable key={tag} onPress={() => toggleTag(tag)} style={[styles.categoryTag, selected && styles.categoryTagActive]}>
+                    <Ionicons name={selected ? 'checkmark' : 'add'} size={14} color={selected ? '#FFF' : '#5C464D'} />
+                    <Text style={[styles.categoryTagText, selected && styles.categoryTagTextActive]}>{tag}</Text>
+                  </Pressable>;
+                })}
+              </View>
+            </View>
           </ScrollView>
-        </View>
+        </View>}
       </View>}
     </View>
   </ProfileEditSheet>;
 }
 
-function ProfileEditSheet({ children }) {
-  return <View style={styles.modalRoot}>
-    <Pressable style={StyleSheet.absoluteFillObject} onPress={() => router.back()} accessibilityLabel="Close profile editor" />
-    <SafeAreaView style={styles.sheetScreen} edges={['top', 'bottom']}>{children}</SafeAreaView>
+function ProfileEditSheet({ children, onClose }) {
+  return <View style={styles.modalRoot} pointerEvents="box-none">
+    <Pressable style={StyleSheet.absoluteFillObject} onPress={onClose} accessibilityLabel="Close profile editor" />
+    <SafeAreaView style={styles.sheetScreen} edges={['top']} pointerEvents="box-none">{children}</SafeAreaView>
   </View>;
 }
 
@@ -418,17 +521,18 @@ const styles = StyleSheet.create({
   screenTitle: { position: 'absolute', left: 74, right: 74, textAlign: 'center', color: '#1F1216', fontSize: 18, fontWeight: '800', fontFamily: 'PlayfairDisplay_700Bold' },
   saveErrorBanner: { marginHorizontal: 14, marginTop: 8, paddingHorizontal: 12, paddingVertical: 9, borderRadius: 12, backgroundColor: '#FFF0F2', borderWidth: 1, borderColor: '#F6D2DA' },
   saveErrorText: { color: '#9F2946', fontSize: 12, lineHeight: 17, fontWeight: '600' },
-  content: { paddingHorizontal: 18, paddingTop: 14, paddingBottom: 20, gap: 3 },
+  content: { paddingHorizontal: 18, paddingTop: 14, paddingBottom: 110, gap: 3 },
   photoHeading: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 },
   sectionLabel: { color: '#3A262C', fontSize: 11, fontWeight: '800', letterSpacing: 0.5 },
   photoHint: { color: '#8C747B', fontSize: 10, fontWeight: '500' },
-  photoGrid: { flexDirection: 'row', flexWrap: 'nowrap', gap: 8, marginBottom: 14 },
-  photoTile: { ...CardSurface, width: '31.5%', flexShrink: 0, aspectRatio: 0.75, borderRadius: 20, overflow: 'hidden', backgroundColor: '#FFE3EC' },
+  photoGrid: { flexDirection: 'row', flexWrap: 'nowrap', gap: 10, marginBottom: 14 },
+  photoTile: { ...CardSurface, flex: 1, minWidth: 0, aspectRatio: 0.75, borderRadius: 20, overflow: 'hidden', backgroundColor: '#FFE3EC' },
   galleryPhoto: { width: '100%', height: '100%', resizeMode: 'cover' },
   mainBadge: { position: 'absolute', left: 7, bottom: 7, paddingHorizontal: 9, paddingVertical: 4, borderRadius: 99, backgroundColor: 'rgba(22,27,38,0.82)' },
   mainBadgeText: { color: '#FFF', fontSize: 10, fontWeight: '700' },
+  uploadingScrim: { ...StyleSheet.absoluteFillObject, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(22,27,38,0.3)' },
   removePhoto: { position: 'absolute', top: 6, right: 6, width: 24, height: 24, borderRadius: 12, backgroundColor: 'rgba(22,27,38,0.68)', alignItems: 'center', justifyContent: 'center' },
-  addPhoto: { width: '31.5%', flexShrink: 0, aspectRatio: 0.75, borderRadius: 16, borderWidth: 1.5, borderStyle: 'dashed', borderColor: 'rgba(255,36,101,0.35)', alignItems: 'center', justifyContent: 'center', gap: 8, backgroundColor: 'rgba(255,227,236,0.38)' },
+  addPhoto: { flex: 1, minWidth: 0, aspectRatio: 0.75, borderRadius: 16, borderWidth: 1.5, borderStyle: 'dashed', borderColor: 'rgba(255,36,101,0.35)', alignItems: 'center', justifyContent: 'center', gap: 8, backgroundColor: 'rgba(255,227,236,0.38)' },
   addPhotoIcon: { width: 34, height: 34, borderRadius: 17, backgroundColor: '#FF2465', alignItems: 'center', justifyContent: 'center' },
   addPhotoText: { color: '#3A262C', fontSize: 11, fontWeight: '700' },
   nameFields: { flexDirection: 'row', gap: 12 },
@@ -443,7 +547,7 @@ const styles = StyleSheet.create({
   promptHeading: { minHeight: 24, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 },
   answerInput: { height: 44 },
   interestsHeading: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 },
-  chips: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8, marginBottom: 10 },
   selectedInterest: { minHeight: 34, flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 12, borderRadius: 99, backgroundColor: '#F26B5B' },
   selectedInterestText: { color: '#FFF', fontSize: 12, fontWeight: '600' },
   manageInterests: { minHeight: 34, flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 12, borderRadius: 99, backgroundColor: '#FFF', borderWidth: 1, borderColor: 'rgba(31,18,22,0.25)' },
@@ -461,9 +565,9 @@ const styles = StyleSheet.create({
   intentChipActive: { backgroundColor: '#FFE6ED' },
   intentText: { color: '#746E77', fontSize: 11, fontWeight: '600' },
   intentTextActive: { color: '#A62C4B' },
-  footer: { paddingHorizontal: 18, paddingTop: 10, paddingBottom: 10, backgroundColor: '#FAF6F6' },
+  footer: { position: 'absolute', bottom: 0, left: 0, right: 0, zIndex: 50, elevation: 10, paddingHorizontal: 18, paddingTop: 10, backgroundColor: '#FAF6F6' },
   save: { borderRadius: 999 },
-  sheetOverlay: { ...StyleSheet.absoluteFillObject, justifyContent: 'flex-end', zIndex: 20, elevation: 3 },
+  sheetOverlay: { ...StyleSheet.absoluteFillObject, justifyContent: 'flex-end', zIndex: 60, elevation: 60 },
   sheetScrim: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(22,27,38,0.45)' },
   promptSheet: { maxHeight: '75%', paddingHorizontal: 20, paddingTop: 12, paddingBottom: 22, borderTopLeftRadius: 28, borderTopRightRadius: 28, backgroundColor: '#FFF' },
   interestSheet: { maxHeight: '82%' },
