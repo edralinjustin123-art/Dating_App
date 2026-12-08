@@ -122,6 +122,7 @@ function RouteGate() {
     </View>;
   }
   return <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: '#FFF9FB' } }}>
+    <Stack.Screen name="reset-password" options={{ gestureEnabled: false }} />
     <Stack.Screen name="profile/edit" options={{
       presentation: 'transparentModal',
       animation: 'slide_from_bottom',

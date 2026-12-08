@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
-import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, View } from 'react-native';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { BackHandler, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, View } from 'react-native';
 import * as Linking from 'expo-linking';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -23,6 +23,7 @@ export default function ResetPasswordScreen() {
   const [resetRequested, setResetRequested] = useState(false);
   const [resendSeconds, setResendSeconds] = useState(0);
   const [busy, setBusy] = useState(false);
+  const [leavingToLogin, setLeavingToLogin] = useState(false);
   const [error, setError] = useState('');
   const processedUrl = useRef('');
 
@@ -154,6 +155,28 @@ export default function ResetPasswordScreen() {
     setError('');
   };
 
+  const returnToSignIn = useCallback(async () => {
+    if (leavingToLogin) return;
+    setLeavingToLogin(true);
+    setError('');
+    try {
+      await signOut();
+      router.replace('/(auth)/login');
+    } catch (requestError) {
+      setError(requestError.message || 'Could not return to sign in. Try again.');
+      setLeavingToLogin(false);
+    }
+  }, [leavingToLogin]);
+
+  useEffect(() => {
+    if (!recoveryReady) return undefined;
+    const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
+      returnToSignIn();
+      return true;
+    });
+    return () => subscription.remove();
+  }, [recoveryReady, returnToSignIn]);
+
   const finishReset = async () => {
     await signOut();
     router.replace('/(auth)/login');
@@ -165,8 +188,9 @@ export default function ResetPasswordScreen() {
         <Pressable
           onPress={() => {
             if (resetRequested) returnToEmailEntry();
-            else router.replace('/(auth)/login');
+            else returnToSignIn();
           }}
+          disabled={leavingToLogin}
           style={styles.back}
           accessibilityRole="button"
           accessibilityLabel={resetRequested ? 'Use a different email' : 'Back to sign in'}
@@ -175,6 +199,7 @@ export default function ResetPasswordScreen() {
         </Pressable>
         {recoveryReady
           ? <View style={styles.form}>
+            {error ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : null}
             <PasswordUpdateForm
               recoveryMode
               recoveryEmail={verifiedEmail}
