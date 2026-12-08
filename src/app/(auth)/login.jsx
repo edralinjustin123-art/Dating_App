@@ -60,6 +60,10 @@ export default function LoginScreen() {
     }
   };
 
+  const forgotPassword = () => {
+    router.push({ pathname: '/reset-password', params: { email: email.trim() } });
+  };
+
   return <SafeAreaView style={styles.safe}>
     <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
@@ -78,6 +82,7 @@ export default function LoginScreen() {
         <Text style={styles.label}>Password</Text>
         <View style={styles.passwordWrap}><TextInput style={styles.passwordInput} placeholder="Your password" placeholderTextColor="#A8A1A9" secureTextEntry={!showPassword} autoComplete="password" textContentType="password" value={password} onChangeText={setPassword} /><Pressable onPress={() => setShowPassword((value) => !value)} accessibilityLabel={showPassword ? 'Hide password' : 'Show password'}><Ionicons name={showPassword ? 'eye-off-outline' : 'eye-outline'} size={16} color="#8A8490" /></Pressable></View>
         {error ? <Text style={styles.error}>{error}</Text> : null}
+        <View style={styles.options}><View /><Pressable disabled={busy} onPress={forgotPassword}><Text style={styles.link}>Forgot password?</Text></Pressable></View>
         <PrimaryButton title="Log in" loading={busy} onPress={login} style={styles.primary} textStyle={styles.primaryText} />
         <View style={styles.footer}><Text style={styles.muted}>New to DateMate? </Text><Pressable onPress={() => router.push('/(auth)/signup')}><Text style={styles.link}>Create an account</Text></Pressable></View>
       </ScrollView>
@@ -101,6 +106,7 @@ const styles = StyleSheet.create({
   passwordWrap: { height: 50, borderRadius: 20, borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(31, 18, 22, 0.08)', backgroundColor: '#FFF', paddingHorizontal: 14, flexDirection: 'row', alignItems: 'center', marginBottom: 9 },
   passwordInput: { flex: 1, color: '#1F1216', fontSize: 15 },
   error: { color: '#B31242', fontSize: 13, lineHeight: 19, marginTop: 1, marginBottom: 6 },
+  options: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 },
   link: { color: '#FF2465', fontSize: 13, fontWeight: '800' },
   primary: { marginTop: 0, borderRadius: 999 },
   primaryText: { fontSize: 15, fontWeight: '800' },

@@ -14,6 +14,8 @@ export default function PasswordUpdateForm({
   emailLocked = false,
   title,
   description,
+  recoveryMode = false,
+  recoveryEmail = '',
   onPasswordUpdated,
 }) {
   const insets = useSafeAreaInsets();
@@ -26,18 +28,23 @@ export default function PasswordUpdateForm({
   const [formError, setFormError] = useState('');
   const [busy, setBusy] = useState(false);
   const [confirmationOpen, setConfirmationOpen] = useState(false);
+  const [confirmationError, setConfirmationError] = useState('');
 
   const clearCredentialErrors = () => {
     setFieldErrors((current) => ({ ...current, email: '', currentPassword: '' }));
     if (formError === CREDENTIAL_ERROR) setFormError('');
   };
 
+  const clearValidationError = () => {
+    setFormError((current) => current === 'Check the highlighted fields before continuing.' ? '' : current);
+  };
+
   const submit = async () => {
     if (busy) return;
     setFormError('');
     const errors = {};
-    if (!isValidEmail(email)) errors.email = 'Enter a valid email address.';
-    if (!currentPassword) errors.currentPassword = 'Enter your current password.';
+    if (!recoveryMode && !isValidEmail(email)) errors.email = 'Enter a valid email address.';
+    if (!recoveryMode && !currentPassword) errors.currentPassword = 'Enter your current password.';
     if (getPasswordRequirements(newPassword).some((item) => !item.met)) {
       errors.newPassword = 'Use at least 8 characters, one uppercase letter, and one number.';
     }
@@ -51,27 +58,29 @@ export default function PasswordUpdateForm({
 
     setBusy(true);
     try {
-      let verified;
-      try {
-        verified = await signIn(email.trim(), currentPassword);
-      } catch (requestError) {
-        if (isCredentialError(requestError)) {
-          setFormError(CREDENTIAL_ERROR);
-          setFieldErrors({ email: CREDENTIAL_ERROR, currentPassword: CREDENTIAL_ERROR });
-        } else {
-          setFormError(requestError.message || 'We could not verify your account. Check your connection and try again.');
+      if (!recoveryMode) {
+        let verified;
+        try {
+          verified = await signIn(email.trim(), currentPassword);
+        } catch (requestError) {
+          if (isCredentialError(requestError)) {
+            setFormError(CREDENTIAL_ERROR);
+            setFieldErrors({ email: CREDENTIAL_ERROR, currentPassword: CREDENTIAL_ERROR });
+          } else {
+            setFormError(requestError.message || 'We could not verify your account. Check your connection and try again.');
+          }
+          return;
         }
-        return;
-      }
 
-      if (!verified?.session) {
-        setFormError('We could not verify your account. Please try again.');
-        return;
-      }
-      if (newPassword === currentPassword) {
-        setFieldErrors({ newPassword: 'Choose a password different from your current password.' });
-        setFormError('Your new password must be different from your current password.');
-        return;
+        if (!verified?.session) {
+          setFormError('We could not verify your account. Please try again.');
+          return;
+        }
+        if (newPassword === currentPassword) {
+          setFieldErrors({ newPassword: 'Choose a password different from your current password.' });
+          setFormError('Your new password must be different from your current password.');
+          return;
+        }
       }
 
       try {
@@ -85,20 +94,39 @@ export default function PasswordUpdateForm({
       setNewPassword('');
       setConfirmPassword('');
       setFieldErrors({});
+      setConfirmationError('');
       setConfirmationOpen(true);
     } finally {
       setBusy(false);
     }
   };
 
-  const closeConfirmation = () => {
-    setConfirmationOpen(false);
-    onPasswordUpdated?.();
+  const closeConfirmation = async () => {
+    if (busy) return;
+    if (!onPasswordUpdated) {
+      setConfirmationOpen(false);
+      return;
+    }
+
+    setBusy(true);
+    setConfirmationError('');
+    try {
+      await onPasswordUpdated();
+      setConfirmationOpen(false);
+    } catch (requestError) {
+      setConfirmationError(requestError.message || 'We could not return to sign in. Try again.');
+    } finally {
+      setBusy(false);
+    }
   };
 
   return <>
-    <View style={styles.card}>
-      <Text style={styles.title}>{title}</Text>
+    <View style={recoveryMode ? styles.recoveryContent : styles.card}>
+      {recoveryMode && recoveryEmail ? <View style={styles.verifiedEmailPill}>
+        <View style={styles.verifiedDot} />
+        <Text style={styles.verifiedEmailText}>{recoveryEmail}</Text>
+      </View> : null}
+      <Text style={[styles.title, recoveryMode && styles.recoveryTitle]}>{title}</Text>
       {description ? <Text style={styles.description}>{description}</Text> : null}
 
       {formError ? <View accessibilityRole="alert" style={styles.errorBanner}>
@@ -106,7 +134,8 @@ export default function PasswordUpdateForm({
         <Text style={styles.errorBannerText}>{formError}</Text>
       </View> : null}
 
-      <View style={styles.field}>
+      <View style={recoveryMode ? styles.recoveryFieldsCard : undefined}>
+      {!recoveryMode && <View style={styles.field}>
         <Text style={styles.label}>Email</Text>
         <View style={[styles.inputWrap, fieldErrors.email && styles.inputInvalid]}>
           <TextInput
@@ -128,9 +157,9 @@ export default function PasswordUpdateForm({
           {emailLocked ? <Ionicons name="lock-closed-outline" size={17} color="#8C747B" /> : null}
         </View>
         {fieldErrors.email ? <Text style={styles.fieldError}>{fieldErrors.email}</Text> : null}
-      </View>
+      </View>}
 
-      <PasswordField
+      {!recoveryMode && <PasswordField
         label="Current Password"
         value={currentPassword}
         onChangeText={(value) => {
@@ -144,7 +173,7 @@ export default function PasswordUpdateForm({
         visible={visible.current}
         onToggle={() => setVisible((current) => ({ ...current, current: !current.current }))}
         error={fieldErrors.currentPassword}
-      />
+      />}
 
       <PasswordField
         label="New Password"
@@ -152,6 +181,7 @@ export default function PasswordUpdateForm({
         onChangeText={(value) => {
           setNewPassword(value);
           setFieldErrors((current) => ({ ...current, newPassword: '' }));
+          clearValidationError();
           if (formError === 'Your new password must be different from your current password.') setFormError('');
         }}
         placeholder="Create a new password"
@@ -168,6 +198,7 @@ export default function PasswordUpdateForm({
         onChangeText={(value) => {
           setConfirmPassword(value);
           setFieldErrors((current) => ({ ...current, confirmPassword: '' }));
+          clearValidationError();
         }}
         placeholder="Enter new password again"
         autoComplete="new-password"
@@ -176,17 +207,18 @@ export default function PasswordUpdateForm({
         onToggle={() => setVisible((current) => ({ ...current, confirm: !current.confirm }))}
         error={fieldErrors.confirmPassword}
       />
+      </View>
 
       <Pressable
         accessibilityRole="button"
         accessibilityState={{ disabled: busy, busy }}
         disabled={busy}
         onPress={submit}
-        style={styles.submitButton}
+        style={[styles.submitButton, recoveryMode && styles.recoverySubmitButton]}
       >
         {busy
           ? <ActivityIndicator color="#FFFFFF" />
-          : <Text style={styles.submitText}>Update Password</Text>}
+          : <Text style={styles.submitText}>{recoveryMode ? 'Reset Password' : 'Update Password'}</Text>}
       </Pressable>
     </View>
 
@@ -202,9 +234,16 @@ export default function PasswordUpdateForm({
           <View style={styles.handle} />
           <View style={styles.successIcon}><Ionicons name="checkmark" size={25} color="#FFFFFF" /></View>
           <Text style={styles.confirmationTitle}>Password updated!</Text>
-          <Text style={styles.confirmationText}>Your password has been updated successfully.</Text>
+          <Text style={styles.confirmationText}>
+            {recoveryMode && recoveryEmail
+              ? `Your password has been updated for ${recoveryEmail}. You can now sign in with your new password.`
+              : recoveryMode
+                ? 'Your password has been updated successfully. You can now sign in with your new password.'
+                : 'Your password has been updated successfully.'}
+          </Text>
+          {confirmationError ? <Text accessibilityRole="alert" style={styles.confirmationError}>{confirmationError}</Text> : null}
           <Pressable accessibilityRole="button" onPress={closeConfirmation} style={styles.doneButton}>
-            <Text style={styles.doneText}>Done</Text>
+            <Text style={styles.doneText}>{recoveryMode ? 'Back to Sign In' : 'Done'}</Text>
           </Pressable>
         </View>
       </View>
@@ -242,10 +281,16 @@ function isCredentialError(error) {
 
 const styles = StyleSheet.create({
   card: { padding: 20, borderRadius: 26, backgroundColor: '#FFFFFF', borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(31,18,22,0.07)', shadowColor: '#1F1216', shadowOffset: { width: 0, height: 7 }, shadowOpacity: 0.06, shadowRadius: 16, elevation: 2 },
+  recoveryContent: { width: '100%' },
+  verifiedEmailPill: { alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 7, paddingHorizontal: 12, paddingVertical: 7, marginBottom: 10, borderRadius: 99, backgroundColor: '#FFFFFF', borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(31,18,22,0.07)' },
+  verifiedDot: { width: 7, height: 7, borderRadius: 4, backgroundColor: '#35B887' },
+  verifiedEmailText: { color: '#1F1216', fontSize: 11, fontFamily: 'PlusJakartaSans_600SemiBold' },
   title: { color: '#1F1216', fontSize: 25, lineHeight: 32, fontFamily: 'PlayfairDisplay_700Bold', marginBottom: 5 },
+  recoveryTitle: { fontSize: 28, lineHeight: 34, marginBottom: 4 },
   description: { color: '#7A6269', fontSize: 13, lineHeight: 19, fontFamily: 'PlusJakartaSans_400Regular', marginBottom: 17 },
   errorBanner: { flexDirection: 'row', alignItems: 'flex-start', gap: 8, padding: 11, marginBottom: 14, borderRadius: 14, backgroundColor: '#FFF0F2', borderWidth: 1, borderColor: '#F3CDD7' },
   errorBannerText: { flex: 1, color: '#9F2946', fontSize: 12, lineHeight: 18, fontFamily: 'PlusJakartaSans_600SemiBold' },
+  recoveryFieldsCard: { padding: 16, marginTop: 16, borderRadius: 24, backgroundColor: '#FFFFFF', borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(31,18,22,0.06)', shadowColor: '#1F1216', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.045, shadowRadius: 14, elevation: 2 },
   field: { marginBottom: 13 },
   label: { color: '#3A262C', fontSize: 12, fontFamily: 'PlusJakartaSans_700Bold', marginBottom: 6 },
   inputWrap: { minHeight: 50, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 13, borderRadius: 16, backgroundColor: '#FAF6F6', borderWidth: 1, borderColor: '#F0E7EA' },
@@ -254,6 +299,7 @@ const styles = StyleSheet.create({
   eyeButton: { width: 34, height: 42, alignItems: 'center', justifyContent: 'center', marginRight: -5 },
   fieldError: { color: '#B31242', fontSize: 11, lineHeight: 16, fontFamily: 'PlusJakartaSans_500Medium', marginTop: 5 },
   submitButton: { minHeight: 51, alignItems: 'center', justifyContent: 'center', marginTop: 4, borderRadius: 999, backgroundColor: '#FF2465' },
+  recoverySubmitButton: { marginTop: 16 },
   submitText: { color: '#FFFFFF', fontSize: 14, fontFamily: 'PlusJakartaSans_700Bold' },
   confirmationBackdrop: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(22,27,38,0.46)' },
   confirmationSheet: { alignItems: 'center', paddingHorizontal: 24, paddingTop: 13, borderTopLeftRadius: 30, borderTopRightRadius: 30, backgroundColor: '#FFFFFF' },
@@ -261,6 +307,7 @@ const styles = StyleSheet.create({
   successIcon: { width: 52, height: 52, alignItems: 'center', justifyContent: 'center', borderRadius: 26, backgroundColor: '#FF2465', marginBottom: 12 },
   confirmationTitle: { color: '#1F1216', fontSize: 23, fontFamily: 'PlayfairDisplay_700Bold', textAlign: 'center' },
   confirmationText: { color: '#7A6269', fontSize: 13, lineHeight: 19, fontFamily: 'PlusJakartaSans_400Regular', textAlign: 'center', marginTop: 6, marginBottom: 18 },
+  confirmationError: { color: '#B31242', fontSize: 12, lineHeight: 18, fontFamily: 'PlusJakartaSans_600SemiBold', textAlign: 'center', marginBottom: 12 },
   doneButton: { width: '100%', minHeight: 50, alignItems: 'center', justifyContent: 'center', borderRadius: 999, backgroundColor: '#FF2465' },
   doneText: { color: '#FFFFFF', fontSize: 14, fontFamily: 'PlusJakartaSans_700Bold' },
 });

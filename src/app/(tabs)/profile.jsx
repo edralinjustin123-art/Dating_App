@@ -166,7 +166,7 @@ function MenuItem({ icon, label, onPress, destructive = false }) {
 
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: '#FAF6F6' },
-  content: { padding: 20, paddingTop: 0, paddingBottom: 30, gap: 11 },
+  content: { padding: 8, paddingTop: 0, paddingBottom: 110, gap: 11 },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   profileHero: { ...CardSurface, alignItems: 'center', paddingHorizontal: 15, paddingTop: 17, paddingBottom: 16, borderRadius: 24 },
   avatarRing: { width: 88, height: 88, borderRadius: 44, borderWidth: 3, borderTopColor: '#FF2465', borderRightColor: '#FF2465', borderBottomColor: '#FF2465', borderLeftColor: '#FFE3EC', alignItems: 'center', justifyContent: 'center', backgroundColor: '#FFF' },

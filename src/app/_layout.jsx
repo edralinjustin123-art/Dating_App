@@ -27,11 +27,12 @@ function RouteGate() {
   const [adminAccess, setAdminAccess] = useState(null);
   const isAdminRoute = pathname?.startsWith('/admin');
   const isAdminLogin = pathname === '/admin/login';
+  const isResetRoute = pathname?.endsWith('/reset-password');
   const userId = session?.user?.id;
   const sessionToken = session?.access_token;
 
   useEffect(() => {
-    if (!userId || !sessionToken) return undefined;
+    if (!userId || !sessionToken || isResetRoute) return undefined;
     let active = true;
     isAdminUser().then((allowed) => {
       if (active) setAdminAccess({ userId, sessionToken, allowed });
@@ -39,10 +40,10 @@ function RouteGate() {
       if (active) setAdminAccess({ userId, sessionToken, allowed: false, error: error.message });
     });
     return () => { active = false; };
-  }, [sessionToken, userId]);
+  }, [isResetRoute, sessionToken, userId]);
 
   useEffect(() => {
-    if (loading || !pathname) return;
+    if (loading || !pathname || isResetRoute) return;
     if (session && (
       !adminAccess ||
       adminAccess.userId !== userId ||
@@ -70,25 +71,25 @@ function RouteGate() {
     const isOAuthCallbackRoute = pathname.endsWith('/auth/callback');
     const isLegalRoute = pathname.startsWith('/legal/');
 
-    if (!session && !isAuthRoute && !isOAuthCallbackRoute && !isLegalRoute) {
+    if (!session && !isAuthRoute && !isResetRoute && !isOAuthCallbackRoute && !isLegalRoute) {
       router.replace('/(auth)/login');
     } else if (session && isAuthRoute) {
       router.replace(isProfileComplete(profile) ? '/(tabs)/discover' : '/onboarding');
     } else if (session && pathname === '/') {
       router.replace(isProfileComplete(profile) ? '/(tabs)/discover' : '/onboarding');
-    } else if (session && !isProfileComplete(profile) && !isOnboardingRoute && !isLegalRoute) {
+    } else if (session && !isProfileComplete(profile) && !isOnboardingRoute && !isResetRoute && !isLegalRoute) {
       router.replace('/onboarding');
     } else if (session && isOnboardingRoute && isProfileComplete(profile)) {
       router.replace('/(tabs)/discover');
     }
-  }, [adminAccess, isAdminLogin, isAdminRoute, loading, pathname, profile, router, session, sessionToken, userId]);
+  }, [adminAccess, isAdminLogin, isAdminRoute, isResetRoute, loading, pathname, profile, router, session, sessionToken, userId]);
 
-  const adminRolePending = Boolean(session && (
+  const adminRolePending = Boolean(!isResetRoute && session && (
     !adminAccess ||
     adminAccess.userId !== userId ||
     adminAccess.sessionToken !== sessionToken
   ));
-  if (loading || adminRolePending) {
+  if ((loading || adminRolePending) && !isResetRoute) {
     return <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: '#FFF9FB' }}>
       <ActivityIndicator color="#E83E67" />
     </View>;
@@ -101,7 +102,7 @@ function RouteGate() {
       <ActivityIndicator color="#E83E67" />
     </View>;
   }
-  if (session && profileError && !isAdminRoute && !adminAccess.allowed) {
+  if (session && profileError && !isAdminRoute && !isResetRoute && !adminAccess?.allowed) {
     return <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', padding: 28, backgroundColor: '#FFF9FB' }}>
       <Text style={{ color: '#25212B', fontSize: 20, fontWeight: '800', textAlign: 'center' }}>Could not load your profile</Text>
       <Text style={{ color: '#8A8490', fontSize: 13, lineHeight: 20, textAlign: 'center', marginTop: 8 }}>{getProfileErrorMessage(profileError)}</Text>
@@ -110,7 +111,7 @@ function RouteGate() {
       </Pressable>
     </View>;
   }
-  if (session && profile?.account_status === 'suspended') {
+  if (session && profile?.account_status === 'suspended' && !isResetRoute) {
     return <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', padding: 28, backgroundColor: '#FFF9FB' }}>
       <Text style={{ color: '#25212B', fontSize: 20, fontWeight: '800', textAlign: 'center' }}>Account suspended</Text>
       <Text style={{ color: '#8A8490', fontSize: 13, lineHeight: 20, textAlign: 'center', marginTop: 8 }}>Your DateMate account is currently unavailable. Contact support if you believe this is a mistake.</Text>

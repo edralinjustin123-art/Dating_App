@@ -140,7 +140,7 @@ export default function LikesScreen() {
 
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: '#FAF6F6' },
-  content: { padding: 20, paddingTop: 0, paddingBottom: 34 },
+  content: { padding: 8, paddingTop: 0, paddingBottom: 110 },
   tabs: { flexDirection: 'row', padding: 4, backgroundColor: 'rgba(247,220,226,0.72)', borderRadius: 999, marginBottom: 18 },
   tab: { flex: 1, height: 40, alignItems: 'center', justifyContent: 'center', borderRadius: 999 },
   activeTab: { backgroundColor: '#FFF', borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(31,18,22,0.08)', shadowColor: '#1F1216', shadowOffset: { width: 0, height: 8 }, shadowOpacity: 0.08, shadowRadius: 16, elevation: 3 },

@@ -31,6 +31,11 @@ export async function signOut() {
   return throwIfError(await client.auth.signOut());
 }
 
+export async function requestPasswordReset(email, redirectTo) {
+  const client = requireSupabase();
+  return throwIfError(await client.auth.resetPasswordForEmail(email.trim(), { redirectTo }));
+}
+
 export async function updatePassword(password) {
   const client = requireSupabase();
   return throwIfError(await client.auth.updateUser({ password }));

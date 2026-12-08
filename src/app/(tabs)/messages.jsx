@@ -125,7 +125,7 @@ export default function MessagesScreen() {
 
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: '#FAF6F6' },
-  content: { padding: 20, paddingTop: 0, paddingBottom: 32 },
+  content: { padding: 8, paddingTop: 0, paddingBottom: 110 },
   search: { ...CardSurface, height: 52, borderRadius: 26, paddingHorizontal: 16, flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 15 },
   searchInput: { flex: 1, color: '#1F1216', fontSize: 15, paddingVertical: 0 },
   filters: { flexDirection: 'row', gap: 9, marginBottom: 13 },

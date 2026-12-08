@@ -21,10 +21,10 @@ import { toggleLimitedSelection } from '../lib/profile-selections.mjs';
 const interestOptions = ['Coffee', 'Travel', 'Music', 'Food', 'Art', 'Hiking', 'Books', 'Movies', 'Fitness', 'Dogs', 'Cooking', 'Nature', 'Gaming', 'Photography'];
 const hobbyOptions = ['Running', 'Board games', 'Baking', 'Live music', 'Gardening', 'Volunteering', 'Cycling', 'Painting', 'Yoga', 'Camping', 'Dancing', 'Learning languages'];
 const intentionOptions = [
-  { value: 'Long-term relationship', description: 'Looking for a serious partner', icon: 'heart' },
-  { value: 'Life partner', description: 'Ready to build a future together', icon: 'sparkles' },
-  { value: 'Something casual', description: 'Keeping things light and fun', icon: 'cafe' },
-  { value: 'New friends', description: 'Meet cool people nearby', icon: 'people' },
+  { value: 'Long-term relationship', icon: 'heart' },
+  { value: 'Life partner', icon: 'sparkles' },
+  { value: 'Something casual', icon: 'cafe' },
+  { value: 'New friends', icon: 'people' },
 ];
 
 export default function OnboardingScreen() {
@@ -220,10 +220,10 @@ export default function OnboardingScreen() {
   };
 
   const stepMeta = {
-    1: ['The essentials', 'Let’s start with how you’ll appear to others.', 'Next: Add Photos'],
-    2: ['Show your best self', 'Add portrait photos so members see the real you.', 'Next: Vibes & Interests'],
-    3: ['Your vibes & interests', 'Help our algorithm find people on your wavelength.', 'Next: Personal Bio'],
-    4: ['Add a personal spark', 'A thoughtful bio gets more meaningful matches.', 'Complete Profile'],
+    1: ['The essentials', 'Next: Add Photos'],
+    2: ['Show your best self', 'Next: Vibes & Interests'],
+    3: ['Your vibes & interests', 'Next: Personal Bio'],
+    4: ['Add a personal spark', 'Complete Profile'],
   }[step];
 
   const savedPhotos = (profile?.photos || []).map((item) => typeof item === 'string'
@@ -280,7 +280,6 @@ export default function OnboardingScreen() {
           {[1, 2, 3, 4].map((item) => <View key={item} style={[styles.progressTrack, item <= step && styles.progressActive]} />)}
         </View>
         <Text style={styles.title}>{stepMeta[0]}</Text>
-        <Text style={styles.subtitle}>{stepMeta[1]}</Text>
 
         {step === 1 && <>
           <Field label="Display name" value={displayName} onChangeText={setDisplayName} placeholder="How should we call you?" />
@@ -328,8 +327,7 @@ export default function OnboardingScreen() {
         {step === 3 && <>
           <Text style={styles.label}>What are you hoping to find?</Text>
           <View style={styles.intentionGrid}>{intentionOptions.map((item) => <Pressable key={item.value} onPress={() => setIntention(intention === item.value ? '' : item.value)} style={[styles.intentionChip, intention === item.value && styles.intentionChipActive]}>
-            <View style={styles.intentionTitleRow}><Ionicons name={item.icon} size={16} color={intention === item.value ? '#FFF' : '#A62C4B'} /><Text style={[styles.intentionText, intention === item.value && styles.intentionTextActive]}>{item.value}</Text></View>
-            <Text style={[styles.intentionDescription, intention === item.value && styles.intentionTextActive]}>{item.description}</Text>
+            <View style={styles.intentionTitleRow}><Ionicons name={item.icon} size={15} color={intention === item.value ? '#FFF' : '#A62C4B'} /><Text style={[styles.intentionText, intention === item.value && styles.intentionTextActive]}>{item.value}</Text></View>
           </Pressable>)}</View>
           <View style={styles.sectionLabelRow}><Text style={styles.label}>A few things you love</Text><Text style={styles.countBadge}>{interests.length} of 3 chosen</Text></View>
           <View style={styles.chips}>{interestOptions.map((item) => {
@@ -368,13 +366,9 @@ export default function OnboardingScreen() {
             }} style={styles.promptOption}><Text style={styles.promptOptionText}>Remove prompt</Text></Pressable></View>}
             <TextInput value={promptAnswer} onChangeText={setPromptAnswer} placeholder="Write a thoughtful answer…" placeholderTextColor="#A8A1A9" style={styles.promptAnswer} maxLength={250} />
           </View>
-          <View style={styles.tipCard}>
-            <Text style={styles.tipTitle}>Profile privacy</Text>
-            <Text style={styles.tipText}>You can update your profile details and photos anytime from your Profile tab.</Text>
-          </View>
         </>}
       </ScrollView>
-      <View style={styles.footer}><PrimaryButton title={stepMeta[2]} loading={busy} onPress={nextStep} style={styles.finish} /></View>
+      <View style={styles.footer}><PrimaryButton title={stepMeta[1]} loading={busy} onPress={nextStep} style={styles.finish} /></View>
       <Modal visible={birthdayPickerOpen} transparent animationType="slide" onRequestClose={() => setBirthdayPickerOpen(false)}>
         <View style={styles.sheetBackdrop}>
           <Pressable style={StyleSheet.absoluteFillObject} onPress={() => setBirthdayPickerOpen(false)} accessibilityLabel="Close birthday picker" />
@@ -467,29 +461,28 @@ function Field({ label, ...props }) {
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: '#FAF6F6' },
   screen: { flex: 1 },
-  content: { paddingHorizontal: 18, paddingTop: 10, paddingBottom: 18 },
+  content: { paddingHorizontal: 18, paddingTop: 8, paddingBottom: 14 },
   headerRow: { height: 42, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 1 },
   backButton: { width: 40, height: 40, borderRadius: 20, backgroundColor: '#FFF', alignItems: 'center', justifyContent: 'center' },
   headerSpacer: { width: 40 },
-  stepText: { color: '#FF2465', fontSize: 11, fontWeight: '800', letterSpacing: 1, textTransform: 'uppercase', marginBottom: 6 },
-  progressRow: { flexDirection: 'row', gap: 6, marginBottom: 14 },
+  stepText: { color: '#FF2465', fontSize: 11, letterSpacing: 1, textTransform: 'uppercase', marginBottom: 6, fontFamily: 'PlusJakartaSans_700Bold' },
+  progressRow: { flexDirection: 'row', gap: 6, marginBottom: 11 },
   progressTrack: { flex: 1, height: 5, borderRadius: 3, backgroundColor: '#FFE3EC' },
   progressActive: { backgroundColor: '#FF2465' },
-  title: { color: '#1F1216', fontSize: 28, lineHeight: 34, fontWeight: '700', fontFamily: 'PlayfairDisplay_700Bold' },
-  subtitle: { color: '#7A6269', fontSize: 13, lineHeight: 19, marginTop: 2, marginBottom: 13 },
+  title: { color: '#1F1216', fontSize: 25, lineHeight: 32, fontFamily: 'PlusJakartaSans_700Bold' },
   field: { marginBottom: 12 },
   fieldHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   ageHint: { color: '#A62C4B', fontSize: 11, fontWeight: '700', backgroundColor: '#FFE3EC', paddingHorizontal: 9, paddingVertical: 5, borderRadius: 10, marginBottom: 6 },
   dateInput: { height: 48, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 14, borderRadius: 20, borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(31,18,22,0.08)', backgroundColor: '#FFF' },
   dateTextInput: { flex: 1, color: '#302A32', fontSize: 15 },
-  label: { color: '#514A53', fontSize: 13, fontWeight: '800', marginBottom: 7, marginTop: 7 },
+  label: { color: '#514A53', fontSize: 12, marginBottom: 6, marginTop: 6, fontFamily: 'PlusJakartaSans_700Bold' },
   input: { height: 48, borderRadius: 20, borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(31,18,22,0.08)', backgroundColor: '#FFF', paddingHorizontal: 14, color: '#302A32', fontSize: 15 },
-  multiline: { height: 110, textAlignVertical: 'top', paddingTop: 13 },
+  multiline: { height: 92, textAlignVertical: 'top', paddingTop: 12 },
   privacy: { color: '#9B949D', fontSize: 11, lineHeight: 16, marginTop: 5 },
-  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 8 },
-  chip: { paddingHorizontal: 12, paddingVertical: 9, borderRadius: 18, backgroundColor: '#FFF' },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 6 },
+  chip: { paddingHorizontal: 10, paddingVertical: 7, borderRadius: 18, backgroundColor: '#FFF' },
   chipActive: { backgroundColor: '#FF2465', borderColor: '#FF2465' },
-  chipText: { color: '#746E77', fontSize: 12, fontWeight: '700' },
+  chipText: { color: '#746E77', fontSize: 11, fontFamily: 'PlusJakartaSans_700Bold' },
   chipTextActive: { color: '#FFF' },
   genderRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 7, marginBottom: 8 },
   genderChip: { flex: 1, minWidth: '22%', height: 46, borderRadius: 15, backgroundColor: '#FFF', alignItems: 'center', justifyContent: 'center' },
@@ -502,27 +495,26 @@ const styles = StyleSheet.create({
   primaryBadge: { position: 'absolute', bottom: 7, left: 7, paddingHorizontal: 8, paddingVertical: 5, borderRadius: 99, backgroundColor: 'rgba(31,18,22,0.72)' },
   primaryBadgeText: { color: '#FFF', fontSize: 11, fontWeight: '700' },
   tipCard: { ...CardSurface, marginTop: 13, borderRadius: 22, padding: 14 },
-  tipTitle: { color: '#161B26', fontSize: 13, fontWeight: '800', marginBottom: 6 },
-  tipText: { color: '#7A6269', fontSize: 12, lineHeight: 18 },
-  sectionLabelRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 2 },
-  countBadge: { color: '#16845D', fontSize: 11, fontWeight: '800', backgroundColor: '#D5F6E8', paddingHorizontal: 9, paddingVertical: 5, borderRadius: 10 },
-  intentionGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 8 },
-  intentionChip: { ...CardSurface, width: '48.5%', minHeight: 78, borderRadius: 22, padding: 11 },
+  tipTitle: { color: '#161B26', fontSize: 13, marginBottom: 6, fontFamily: 'PlusJakartaSans_700Bold' },
+  tipText: { color: '#7A6269', fontSize: 12, lineHeight: 18, fontFamily: 'PlusJakartaSans_400Regular' },
+  sectionLabelRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 1 },
+  countBadge: { color: '#16845D', fontSize: 10, backgroundColor: '#D5F6E8', paddingHorizontal: 8, paddingVertical: 4, borderRadius: 10, fontFamily: 'PlusJakartaSans_700Bold' },
+  intentionGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 7, marginBottom: 5 },
+  intentionChip: { ...CardSurface, width: '48.5%', minHeight: 54, borderRadius: 18, paddingHorizontal: 10, paddingVertical: 8, justifyContent: 'center' },
   intentionChipActive: { backgroundColor: '#FF2465', borderColor: '#FF2465' },
   intentionTitleRow: { flexDirection: 'row', alignItems: 'center', gap: 7 },
-  intentionText: { flex: 1, color: '#514047', fontSize: 12, fontWeight: '800' },
-  intentionDescription: { color: '#9B949D', fontSize: 11, lineHeight: 15, marginTop: 5 },
+  intentionText: { flex: 1, color: '#514047', fontSize: 11, fontFamily: 'PlusJakartaSans_700Bold' },
   intentionTextActive: { color: '#FFF' },
-  charCount: { color: '#7A6269', fontSize: 11 },
-  promptCard: { ...CardSurface, marginTop: 13, borderRadius: 22, padding: 13 },
-  promptHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginBottom: 10 },
-  promptLabel: { flex: 1, color: '#FF2465', fontSize: 11, fontWeight: '800', textTransform: 'uppercase' },
+  charCount: { color: '#7A6269', fontSize: 10, fontFamily: 'PlusJakartaSans_500Medium' },
+  promptCard: { ...CardSurface, marginTop: 10, borderRadius: 20, padding: 11 },
+  promptHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginBottom: 8 },
+  promptLabel: { flex: 1, color: '#FF2465', fontSize: 10, textTransform: 'uppercase', fontFamily: 'PlusJakartaSans_700Bold' },
   promptSelect: { maxWidth: '63%', flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, paddingHorizontal: 11, paddingVertical: 9, borderRadius: 12, backgroundColor: '#FAF6F6' },
-  promptSelectText: { color: '#514047', fontSize: 12, fontWeight: '700' },
+  promptSelectText: { color: '#514047', fontSize: 11, fontFamily: 'PlusJakartaSans_700Bold' },
   promptOptions: { marginBottom: 10, borderRadius: 12, overflow: 'hidden', backgroundColor: '#FAF6F6' },
   promptOption: { paddingHorizontal: 12, paddingVertical: 11, borderBottomWidth: 1, borderBottomColor: '#F0E5E9' },
   promptOptionText: { color: '#514047', fontSize: 12 },
-  promptAnswer: { minHeight: 48, borderRadius: 20, backgroundColor: '#FAF6F6', paddingHorizontal: 12, paddingVertical: 10, color: '#514047', fontSize: 13 },
+  promptAnswer: { minHeight: 44, borderRadius: 18, backgroundColor: '#FAF6F6', paddingHorizontal: 12, paddingVertical: 9, color: '#514047', fontSize: 12, fontFamily: 'PlusJakartaSans_400Regular' },
   footer: { paddingHorizontal: 18, paddingTop: 7, paddingBottom: 10, backgroundColor: '#FAF6F6' },
   finish: { marginTop: 0 },
   sheetBackdrop: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(22,27,38,0.46)' },

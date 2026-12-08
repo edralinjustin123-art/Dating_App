@@ -447,6 +447,8 @@ export default function DiscoverScreen() {
   const current = profiles[index];
   const topPicks = profiles.slice(0, 3);
   const cardHeight = Math.min(500, width * 1.15, height * 0.48);
+  const floatingTabBarBottom = Math.max(insets.bottom, 8) + 10;
+  const floatingActionsBottom = floatingTabBarBottom + 64 + 10;
   const expandedPhotos = getProfilePhotoUrls(expandedProfile).slice(0, 4);
   const activeExpandedPhoto = expandedPhotos[expandedPhotoIndex] || expandedPhotos[0];
   const sharedInterests = expandedProfile
@@ -472,7 +474,7 @@ export default function DiscoverScreen() {
   }, [voicePlaying]);
 
   return <SafeAreaView style={styles.safe} edges={['top']}>
-    <View style={styles.page}>
+    <View style={[styles.page, { paddingBottom: floatingActionsBottom + 64 }]}>
     <View style={styles.discoverHeader}>
       <DateMateBrandHeader size={30} />
       <View style={styles.headerActions}>
@@ -519,10 +521,12 @@ export default function DiscoverScreen() {
                 </View>
                 : <EmptyState icon="cloud-offline-outline" title="Connect Supabase" message="Add Supabase keys to .env." />}
       </View>
-      <View style={styles.actions}>
-        <Pressable style={styles.undo} onPress={undo} accessibilityLabel="Undo last decision"><Ionicons name="arrow-undo" size={23} color="#C49439" /></Pressable>
-        <Pressable style={styles.pass} disabled={!current || busy} onPress={() => swipe('pass')} accessibilityLabel="Pass"><Ionicons name="close" size={34} color="#817B83" /></Pressable>
-        <Pressable style={styles.like} disabled={!current || busy} onPress={() => swipe('like')} accessibilityLabel="Like"><Ionicons name="heart" size={33} color="#FFF" /></Pressable>
+      <View style={[styles.actions, { bottom: floatingActionsBottom }]}>
+        <View style={styles.actionDock}>
+          <Pressable style={styles.undo} onPress={undo} accessibilityLabel="Undo last decision"><Ionicons name="arrow-undo" size={20} color="#C49439" /></Pressable>
+          <Pressable style={styles.pass} disabled={!current || busy} onPress={() => swipe('pass')} accessibilityLabel="Pass"><Ionicons name="close" size={28} color="#817B83" /></Pressable>
+          <Pressable style={styles.like} disabled={!current || busy} onPress={() => swipe('like')} accessibilityLabel="Like"><Ionicons name="heart" size={26} color="#FFF" /></Pressable>
+        </View>
       </View>
     </View>
     <Modal visible={Boolean(expandedProfile)} transparent animationType="slide" onRequestClose={closeExpandedProfile}>
@@ -600,7 +604,7 @@ export default function DiscoverScreen() {
 
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: '#FAF6F6' },
-  page: { flex: 1, paddingHorizontal: 18, paddingTop: 8, paddingBottom: 7 },
+  page: { flex: 1, paddingHorizontal: 8, paddingTop: 8 },
   discoverHeader: { minHeight: 46, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 5 },
   headerActions: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   headerNotification: { ...CardSurface, width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
@@ -671,10 +675,11 @@ const styles = StyleSheet.create({
   emptyMessage: { color: '#7A6269', fontSize: 13, lineHeight: 19, textAlign: 'center', marginTop: 7 },
   resetButton: { ...CardSurface, marginTop: 17, minWidth: 128, height: 44, paddingHorizontal: 20, borderRadius: 999, backgroundColor: '#FF2465', borderColor: 'rgba(255,255,255,0.28)', alignItems: 'center', justifyContent: 'center' },
   resetButtonText: { color: '#FFF', fontSize: 13, fontWeight: '800' },
-  actions: { height: 72, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 16 },
-  undo: { ...CardSurface, width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center' },
-  pass: { ...CardSurface, width: 56, height: 56, borderRadius: 28, alignItems: 'center', justifyContent: 'center' },
-  like: { ...CardSurface, width: 64, height: 64, borderRadius: 32, backgroundColor: '#FF2465', borderColor: 'rgba(255,255,255,0.28)', alignItems: 'center', justifyContent: 'center' },
+  actions: { position: 'absolute', left: 0, right: 0, height: 64, alignItems: 'center', justifyContent: 'center', zIndex: 5 },
+  actionDock: { minWidth: 176, height: 62, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingHorizontal: 7, borderRadius: 999, backgroundColor: '#FFFFFF', borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(31,18,22,0.08)', shadowColor: '#1F1216', shadowOffset: { width: 0, height: 5 }, shadowOpacity: 0.14, shadowRadius: 14, elevation: 8 },
+  undo: { width: 42, height: 42, borderRadius: 21, alignItems: 'center', justifyContent: 'center', backgroundColor: '#FAF6F6' },
+  pass: { width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center', backgroundColor: '#FAF6F6' },
+  like: { width: 54, height: 54, borderRadius: 27, backgroundColor: '#FF2465', alignItems: 'center', justifyContent: 'center' },
   backdrop: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(33,24,30,0.35)' },
   modal: { backgroundColor: '#FAF6F6', borderTopLeftRadius: 25, borderTopRightRadius: 25, padding: 22, paddingBottom: 33 },
   modalHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 },
